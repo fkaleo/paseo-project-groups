@@ -593,3 +593,24 @@ test("line width and color reach both the project rail and the relation tree", a
       s.borderLeftWidth === width && s.borderBottomWidth === width));
   }
 });
+
+test("a local child shows its own model and thinking level in both sidebar views", (t) => {
+  const fixture = parityFixture();
+  const parent = fixture.agents.find((item) => item.title === "Mid task");
+  parent.model = "parent-only";
+  parent.thinkingOptionId = "medium";
+  const child = ref("agent", "host-a", "local-agent");
+  fixture.agents.push({ ...parent, ref: child, id: child.id, parentAgent: parent.ref,
+    title: "Design", model: "gpt-6.3-astra", thinkingOptionId: "xhigh" });
+  const harness = makeHarness({ ...fixture, locale: "en", compact: true });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  for (const mode of ["By project", "By relation"]) {
+    act(() => renderer.root.findByProps({ accessibilityLabel: mode }).props.onPress());
+    const row = renderer.root.findByProps({ accessibilityLabel: "Open Design" });
+    assert.ok(textOf(row).includes("GPT-6.3 Astra · Extra High"));
+    assert.ok(!textOf(renderer.toJSON()).includes("parent-only"));
+    act(() => row.props.onPress());
+    assert.equal(harness.openedAgents.at(-1), child);
+  }
+});

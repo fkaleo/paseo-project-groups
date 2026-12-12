@@ -18,7 +18,13 @@ export interface LocalDaemon {
   getConnectionState?(): { status: string };
   getLastServerInfoMessage(): { serverId: string } | null;
   listProviderSubagents?(parentAgentId: string): Promise<{
-    subagents: readonly (Omit<ProviderSubagent, "hostId" | "parentSubagentId"> & { parentSubagentId?: string | null })[];
+    subagents: readonly (Omit<ProviderSubagent, "hostId" | "parentSubagentId" | "model" | "thinkingOptionId" | "subtitle"> & {
+      parentSubagentId?: string | null;
+      provider?: string;
+      model?: string | null;
+      thinkingOptionId?: string | null;
+      subtitle?: string | null;
+    })[];
   }>;
   listProjects(): Promise<{ projects?: unknown }>;
   getProjectIcon(projectId: string): Promise<{ icon: DaemonIcon | null; error?: string | null }>;

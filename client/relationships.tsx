@@ -360,10 +360,67 @@ function TreeGuides({
   );
 }
 
+/** Never infer a worker's settings from its parent. Keep provider subtitles intact. */
+function modelLabel(item: {
+  model?: string | null;
+  thinkingOptionId?: string | null;
+  subtitle?: string | null;
+}): string | undefined {
+  const model = item.model?.trim().replace(/^gpt-(\d+(?:\.\d+)*)(?:-([a-z]+))?$/i,
+    (_, version: string, variant?: string) =>
+      `GPT-${version}${variant ? " " + variant[0]!.toUpperCase() + variant.slice(1) : ""}`);
+  const id = item.thinkingOptionId?.trim();
+  const effort = id === "xhigh" ? "Extra High" : id && id[0]!.toUpperCase() + id.slice(1);
+  return [model, effort].filter(Boolean).join(" · ") || item.subtitle?.trim() || undefined;
+}
+
+function AgentName({ title, detail, theme, selected, hovered, color, small = false }: {
+  title: string;
+  detail?: string;
+  theme: PluginSidebarViewProps["theme"];
+  selected: boolean;
+  hovered: boolean;
+  color?: string | null;
+  small?: boolean;
+}) {
+  const look = useLook();
+  const styles = useRowStyles(theme);
+  const { flex, ...nameStyle } = styles.workspaceName;
+  const name = (
+    <Text
+      selectable={false}
+      numberOfLines={1}
+      style={[
+        nameStyle,
+        detail ? { maxWidth: "100%" } : { flex },
+        small && { fontSize: look.small },
+        color ? { color } : null,
+        selected ? { opacity: 1, fontWeight: "600" } : hovered ? { opacity: 1 } : null,
+      ]}
+    >
+      {title}
+    </Text>
+  );
+  if (!detail) return name;
+  return (
+    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 7 }}>
+      {name}
+      <Text
+        selectable={false}
+        numberOfLines={1}
+        style={[styles.detail, { fontSize: Math.max(10, look.small - 2), maxWidth: "100%" }]}
+      >
+        {detail}
+      </Text>
+    </View>
+  );
+}
+
 function AgentRowContent({
   agent,
   workspaceRef,
   title: agentTitle,
+  detail,
   indicator: agentStatus,
   indent,
   sidebar,
@@ -377,6 +434,7 @@ function AgentRowContent({
   agent: AgentRef;
   workspaceRef: WorkspaceRef;
   title: string | null;
+  detail?: string;
   indicator: WorkspaceIndicator;
   indent: number;
   sidebar: RelationshipActions;
@@ -469,6 +527,7 @@ function AgentRowContent({
           accessibilityRole="button"
           accessibilityState={{ selected: active }}
           accessibilityLabel={openLabel}
+          accessibilityHint={detail}
           onPress={() => sidebar.open(agent)}
           onHoverIn={() => {
             setHovered(true);
@@ -491,17 +550,7 @@ function AgentRowContent({
           {look.showStatusDots ? <StatusDot inTree theme={theme} color={indicator} running={running} /> : null}
           <View style={{ flex: 1, minWidth: 0, gap: workspace?.project || meta ? 1 : 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-              <Text
-                selectable={false}
-                numberOfLines={1}
-                style={[
-                  styles.workspaceName,
-                  nameColor ? { color: nameColor } : null,
-                  active ? { opacity: 1, fontWeight: "600" } : hovered ? { opacity: 1 } : null,
-                ]}
-              >
-                {title}
-              </Text>
+              <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hovered} color={nameColor} />
               {showDiff && workspace ? (
                 <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 0 }]}>
                   <Text style={{ color: theme.colors.statusSuccess }}>+{workspace.additions}</Text>{" "}
@@ -551,6 +600,7 @@ function AgentRow({
 }) {
   const info = useAgent(agent, (item) => ({
     title: item.title,
+    detail: item.parentAgent ? modelLabel(item) : undefined,
     workspace: item.workspace,
     indicator: agentIndicator(item),
   }));
@@ -560,6 +610,7 @@ function AgentRow({
       agent={agent}
       workspaceRef={info.workspace}
       title={info.title}
+      detail={info.detail}
       indicator={info.indicator}
       indent={indent}
       sidebar={sidebar}
@@ -594,6 +645,7 @@ function ProviderRow({ row, indent, sidebar, tree = false }: {
         compact={layout.compact}
         theme={theme}
         title={title}
+        detail={modelLabel(item)}
         tree={tree}
         indicator="running"
         action={{ key: agent.key, open: () => sidebar.open(agent), parent: !openSubagent }}
@@ -613,6 +665,7 @@ function WorkspaceTabRow({ row, indent, sidebar }: {
   const t = useT();
   const item = useAgent(agent, (snapshot) => ({
     title: snapshot.title,
+    detail: modelLabel(snapshot),
     indicator: agentIndicator(snapshot),
   }));
   if (!item) return null;
@@ -625,6 +678,7 @@ function WorkspaceTabRow({ row, indent, sidebar }: {
         theme={theme}
         title={item.title?.trim() || t("relation.subagent")}
         indicator={item.indicator}
+        detail={item.detail}
         selected={active.agent?.key === agent.key}
         action={{ key: agent.key, open: () => sidebar.open(agent) }}
       />
@@ -633,12 +687,13 @@ function WorkspaceTabRow({ row, indent, sidebar }: {
 }
 
 /** The settings preview uses the same layout without registering real agent actions. */
-export function SubagentLine({ row, indent, compact, theme, title, indicator, selected = false, action, tree = false }: {
+export function SubagentLine({ row, indent, compact, theme, title, detail, indicator, selected = false, action, tree = false }: {
   row: Omit<RelationshipRow, "agent">;
   indent: number;
   compact: boolean;
   theme: PluginSidebarViewProps["theme"];
   title: string;
+  detail?: string;
   indicator: WorkspaceIndicator;
   selected?: boolean;
   tree?: boolean;
@@ -671,13 +726,7 @@ export function SubagentLine({ row, indent, compact, theme, title, indicator, se
       {look.showStatusDots && (
         <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme)} running={indicator === "running"} />
       )}
-      <Text
-        selectable={false}
-        numberOfLines={1}
-        style={[styles.workspaceName, { fontSize: look.small }, selected && { opacity: 1, fontWeight: "600" }]}
-      >
-        {title}
-      </Text>
+      <AgentName title={title} detail={detail} theme={theme} selected={selected} hovered={hovered} small />
     </>
   );
   if (!action) return <View style={style}>{contents}</View>;
@@ -686,7 +735,7 @@ export function SubagentLine({ row, indent, compact, theme, title, indicator, se
       {...sidebarNavProps({ pgNav: "", pgAgent: action.key })}
       accessibilityRole="button"
       accessibilityLabel={t(action.parent ? "relation.openParent" : "workspace.open", { name: title })}
-      accessibilityHint={indicator === "done" ? undefined : t(`status.${indicator}`)}
+      accessibilityHint={[indicator === "done" ? null : t(`status.${indicator}`), detail].filter(Boolean).join(", ") || undefined}
       accessibilityState={{ selected }}
       onPress={action.open}
       onHoverIn={() => setHovered(true)}

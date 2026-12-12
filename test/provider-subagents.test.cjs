@@ -152,3 +152,74 @@ test("a running worker stays visible when an intermediate agent has finished", (
   assert.deepEqual([...relationshipRows(tree)].map((row) => [row.agent.id, row.depth]),
     [["main", 0], ["live", 1], ["one", 1]]);
 });
+
+test("provider model and effort come from the worker, including partial and provider-formatted labels", (t) => {
+  const workers = [
+    { ...rows[0], model: "gpt-6.2-sol", thinkingOptionId: "high" },
+    { ...rows[2], subtitle: "Opus 4.6 · Extra High" },
+    { ...rows[0], id: "four", title: "Model only", model: "gpt-5" },
+    { ...rows[0], id: "five", title: "Effort only", thinkingOptionId: "medium" },
+  ];
+  const harness = providerHarness(() => ({ open() {} }), () => workers);
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  for (const mode of ["By project", "By relation"]) {
+    act(() => renderer.root.findByProps({ accessibilityLabel: mode }).props.onPress());
+    for (const [name, detail] of [["Marks", "GPT-6.2 Sol · High"],
+      ["Latex", "Opus 4.6 · Extra High"], ["Model only", "GPT-5"], ["Effort only", "Medium"]]) {
+      const row = renderer.root.findByProps({ accessibilityLabel: "Open " + name });
+      assert.ok(textOf(row).includes(detail), `${mode}: ${textOf(row)}`);
+      assert.ok(row.props.accessibilityHint.includes(detail));
+    }
+  }
+});
+
+test("the local reader uses only the two matching Codex thread fields and tolerates absent data", (t) => {
+  const { mkdtempSync, rmSync, existsSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { DatabaseSync } = require("node:sqlite");
+  const dir = mkdtempSync(join(tmpdir(), "project-groups-codex-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "state_5.sqlite");
+  const { readCodexModels } = createLoader()("server/codex-models.ts");
+  assert.equal(readCodexModels(["a"], file).size, 0);
+  assert.equal(existsSync(file), false);
+  const db = new DatabaseSync(file);
+  db.exec("CREATE TABLE threads(id TEXT PRIMARY KEY, model TEXT, reasoning_effort TEXT, title TEXT)");
+  db.exec("INSERT INTO threads VALUES ('a','gpt-6.2-sol','high','private'),('b','other','max','unrelated')");
+  assert.deepEqual(plain([...readCodexModels(["a", "missing"], file)]),
+    [["a", { model: "gpt-6.2-sol", thinkingOptionId: "high" }]]);
+  db.exec("DROP TABLE threads");
+  db.close();
+  assert.equal(readCodexModels(["a"], file).size, 0);
+});
+
+test("metadata lookup is scoped to running Codex workers returned for a local parent", async () => {
+  const load = createLoader();
+  const queried = [];
+  const connection = load("server/daemon.ts").createDaemonConnection(() => ({
+    connect: async () => {}, close: async () => {},
+    getLastServerInfoMessage: () => ({ serverId: "host-a" }),
+    listProviderSubagents: async () => ({ subagents: [
+      { ...rows[0], provider: "codex" }, { ...rows[1], provider: "codex" },
+      { ...rows[2], provider: "claude", subtitle: "Sonnet · High" },
+      { ...rows[0], id: "wrong", parentAgentId: "wrong", provider: "codex" },
+    ] }),
+  }));
+  try {
+    const actions = load("server/workspace-actions.ts").createWorkspaceActions(connection, (ids) => {
+      queried.push(...ids);
+      return new Map([["one", { model: "gpt-6.2-sol", thinkingOptionId: "high" }]]);
+    });
+    const output = await actions.subagents({ parents: [parent] });
+    const parsed = load("shared/rpc.ts").providerSubagentsRpc.output.parse(output);
+    assert.deepEqual(queried, ["one"]);
+    assert.deepEqual(plain(parsed.subagents), [
+      { ...rows[0], model: "gpt-6.2-sol", thinkingOptionId: "high" },
+      { ...rows[2], subtitle: "Sonnet · High" },
+    ]);
+  } finally {
+    await connection.close();
+  }
+});

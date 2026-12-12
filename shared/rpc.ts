@@ -85,6 +85,9 @@ const providerSubagent = z.object({
   parentSubagentId: z.string().nullable(),
   title: z.string().nullable(),
   status: z.enum(["running", "completed", "failed", "canceled"]),
+  model: z.string().optional(),
+  thinkingOptionId: z.string().optional(),
+  subtitle: z.string().optional(),
 });
 export type ProviderSubagent = z.infer<typeof providerSubagent>;
 export const providerSubagentsRpc = defineRpc({

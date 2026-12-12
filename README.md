@@ -40,7 +40,7 @@ The screenshots use sample projects and conversations. In **Launch checkout v2**
 | **Colored line and fork count** | Trace work in other workspaces. Hover over a connected row to highlight the family. |
 | **By relation** | Follow the parent and child agents in a tree, even when their projects belong to different groups. |
 
-Both views show running subagents within a workspace. Finished tasks leave the sidebar without being archived. On the plugin’s host, this includes provider-managed workers such as Codex subagents. Opening their native panel requires Paseo 0.19 or later. Older clients open the parent conversation.
+Both views show running subagents within a workspace, with their own model and reasoning effort when available. Finished tasks leave the sidebar without being archived. On the plugin’s host, this includes provider-managed workers such as Codex subagents. Opening their native panel requires Paseo 0.19 or later. Older clients open the parent conversation.
 
 ## Make the sidebar yours
 
@@ -56,7 +56,7 @@ Open **Display → Settings…** at the top of the sidebar. The preview responds
 
 ## Data and updates
 
-The host running the plugin saves group membership, order, nesting, colors and icons. Each device saves its own appearance and fold state. The plugin uses Paseo’s local daemon for project images, labels, read state, project actions and provider subagent status. It contacts no external service. [Data access and limits](OVERVIEW.md#data-and-limits)
+The host running the plugin saves group membership, order, nesting, colors and icons. Each device saves its own appearance and fold state. The plugin uses Paseo’s local daemon for project images, labels, read state, project actions and provider subagent status. When Paseo omits a Codex worker’s model or effort, the plugin checks those two fields in the local Codex state database for that running worker. It contacts no external service. [Data access and limits](OVERVIEW.md#data-and-limits)
 
 **Update in place.** Removing the plugin deletes its saved groups and decorations.
 
