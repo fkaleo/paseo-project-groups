@@ -95,6 +95,7 @@ export const useLook = () => useContext(LookContext);
 /** Actions the sidebar needs from the client context, which the view props do not carry. */
 export interface ViewActions {
   openAppearanceSettings(): void;
+  focusedSubagentParent?(workspaceId: string): string | undefined;
   openSubagent?(workspaceId: string, parentAgentId: string, subagentId: string): void;
 }
 export const ViewActionsContext = createContext<ViewActions>({ openAppearanceSettings: () => {} });

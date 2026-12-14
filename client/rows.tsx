@@ -708,7 +708,7 @@ export function WorkspaceRow({
   indent: number;
   view: PluginSidebarViewProps;
   onMenu: (reference: WorkspaceRef) => void;
-  onOpen?: () => void;
+  onOpen?: (openDefault: () => void) => void;
   tabs?: WorkspaceTabs;
   relation?: {
     key: string;
@@ -736,6 +736,7 @@ export function WorkspaceRow({
     enteredAt: item.statusEnteredAt,
   }));
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
+  const openDefault = relation?.open ?? open;
   if (!workspace) return null;
   const project = showProject && workspace.project ? workspace.project : null;
   const branch = look.showBranch && workspace.branch && workspace.branch !== workspace.title ? workspace.branch : null;
@@ -763,7 +764,7 @@ export function WorkspaceRow({
           ? t("workspace.openWithStatus", { name: workspace.title, status: workspace.indicatorLabel })
           : t("workspace.open", { name: workspace.title })
       }
-      onPress={onOpen ?? relation?.open ?? open}
+      onPress={onOpen ? () => onOpen(openDefault) : openDefault}
       onHoverIn={() => { hover.onHoverIn(); relation?.onHover(true); }}
       onHoverOut={() => { hover.onHoverOut(); relation?.onHover(false); }}
       style={[

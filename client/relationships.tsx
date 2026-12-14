@@ -769,7 +769,7 @@ function RelatedWorkspaceRow({
   activeRootKey: string | undefined;
   sidebar: RelationshipActions;
   onMenu: (ref: WorkspaceRef) => void;
-  onOpen?: () => void;
+  onOpen?: (openDefault: () => void) => void;
   showProject?: boolean;
 }) {
   const { model, view } = sidebar;
@@ -866,14 +866,21 @@ export function RelationshipWorkspace({
   const activeKey = view.active.agent?.key;
   const activeRoot = activeKey ? model.rootOf.get(activeKey) : undefined;
   const activeRootKey = activeKey ? activeRoot?.key ?? activeKey : undefined;
-  const activeTabRoot =
-    view.active.workspace?.key === reference.key &&
-    activeKey &&
-    activeRoot &&
-    activeRoot.key !== activeKey
-      ? roots.find((agent) => agent.key === activeRoot.key)
-      : undefined;
-  const onOpen = activeTabRoot ? () => sidebar.open(activeTabRoot) : undefined;
+  const { focusedSubagentParent } = useViewActions();
+  // The active agent can be null or the owner on a provider panel. Read the
+  // focused tab on click, even if its finished worker has already left the list.
+  const onOpen = view.active.workspace?.key === reference.key
+    ? (openDefault: () => void) => {
+        const parentId = focusedSubagentParent?.(reference.id);
+        const panelRoot = parentId ? roots.find((root) => root.id === parentId) : undefined;
+        const activeTabRoot = activeRoot && activeRoot.key !== activeKey
+          ? roots.find((root) => root.key === activeRoot.key)
+          : undefined;
+        const target = panelRoot ?? activeTabRoot;
+        if (target) sidebar.open(target);
+        else openDefault();
+      }
+    : undefined;
   const tabs = rows ? {
     count: rows.length,
     expanded: !folded,

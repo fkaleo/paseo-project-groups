@@ -223,3 +223,41 @@ test("metadata lookup is scoped to running Codex workers returned for a local pa
     await connection.close();
   }
 });
+
+test("the workspace row returns to the owner of a focused provider panel even after its worker finishes", (t) => {
+  for (const completed of [false, true]) {
+    const other = ref("agent", "host-a", "other");
+    let focusedTabId = "worker";
+    const harness = makeHarness({
+      locale: "en", activeWorkspace: workspace, activeAgent: completed ? null : parent,
+      projects: [{ ref: project, hostId: project.hostId, displayName: "App", iconRevision: null }],
+      workspaces: [{ ref: workspace, project, hostId: workspace.hostId, title: "Current work", name: "Work",
+        projectDisplayName: "App", labels: [], indicator: "done", pinnedAt: null, background: false }],
+      agents: [other, parent].map((ref) => ({ ref, workspace, parentAgent: null, id: ref.id, hostId: ref.hostId,
+        title: ref.id, status: "idle", background: false, provider: "codex" })),
+      queryCache: ({ queryKey, enabled }) => ({
+        data: enabled && queryKey[1] === "provider-subagents" ? { subagents: completed ? [] : rows } : undefined,
+      }),
+      workspaceLayout: (id) => ({
+        get: () => ({
+          focusedTabId,
+          tabs: [
+            { id: "unfocused", panelId: "paseo/subagent", params: { parentAgentId: other.id, subagentId: "other" } },
+            { id: "worker", panelId: "paseo/subagent", params: { parentAgentId: parent.id, subagentId: "one" } },
+            { id: "file", panelId: "paseo/file", params: { path: "README.md" } },
+          ],
+        }),
+      }),
+    });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+    const click = () => act(() => renderer.root.findByProps({ accessibilityLabel: "Open Current work" }).props.onPress());
+    click();
+    assert.deepEqual(harness.openedAgents, [parent], "use the focused tab's owner, not the first workspace root");
+    assert.deepEqual(harness.openedWorkspaces, []);
+    focusedTabId = "file";
+    click();
+    assert.deepEqual(harness.openedWorkspaces, [workspace], "a file tab keeps ordinary workspace navigation");
+    assert.deepEqual(harness.openedAgents, [parent]);
+  }
+});

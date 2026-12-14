@@ -9,6 +9,10 @@ const APPEARANCE_SETTINGS_ID = "appearance";
 // workspaceLayout was added in Paseo 0.19. Keep the existing 0.16 fallback.
 type SidebarClient = PluginClientContext & {
   workspaceLayout?(id: string): {
+    get?(): {
+      focusedTabId: string | null;
+      tabs: readonly { id: string; panelId: string; params: { parentAgentId?: unknown } }[];
+    };
     open(target: { panelId: "paseo/subagent"; params: { parentAgentId: string; subagentId: string } }): void;
   };
 };
@@ -20,6 +24,19 @@ export default function contribute(client: SidebarClient) {
 
   const layout = client.workspaceLayout?.bind(client);
   if (layout) {
+    actions.focusedSubagentParent = (workspaceId) => {
+      try {
+        const state = layout(workspaceId).get?.();
+        if (!state?.focusedTabId) return;
+        const tab = state.tabs.find((item) => item.id === state.focusedTabId);
+        if (tab?.panelId === "paseo/subagent" && typeof tab.params.parentAgentId === "string") {
+          return tab.params.parentAgentId;
+        }
+      } catch {
+        // Another host's workspace may be unavailable to this installation.
+        return;
+      }
+    };
     actions.openSubagent = (workspaceId, parentAgentId, subagentId) => {
       layout(workspaceId).open({ panelId: "paseo/subagent", params: { parentAgentId, subagentId } });
     };
