@@ -757,6 +757,7 @@ function RelatedWorkspaceRow({
   activeRootKey,
   sidebar,
   onMenu,
+  onOpen,
   showProject = false,
 }: {
   reference: WorkspaceRef;
@@ -768,6 +769,7 @@ function RelatedWorkspaceRow({
   activeRootKey: string | undefined;
   sidebar: RelationshipActions;
   onMenu: (ref: WorkspaceRef) => void;
+  onOpen?: () => void;
   showProject?: boolean;
 }) {
   const { model, view } = sidebar;
@@ -815,6 +817,7 @@ function RelatedWorkspaceRow({
         indent={indent}
         view={view}
         onMenu={onMenu}
+        onOpen={onOpen}
         showProject={showProject}
         tabs={tabs}
         relation={{
@@ -861,7 +864,16 @@ export function RelationshipWorkspace({
   const roots = model.byWorkspace.get(reference.key) ?? [];
   const rows = model.tabRows.get(reference.key);
   const activeKey = view.active.agent?.key;
-  const activeRootKey = activeKey ? model.rootOf.get(activeKey)?.key ?? activeKey : undefined;
+  const activeRoot = activeKey ? model.rootOf.get(activeKey) : undefined;
+  const activeRootKey = activeKey ? activeRoot?.key ?? activeKey : undefined;
+  const activeTabRoot =
+    view.active.workspace?.key === reference.key &&
+    activeKey &&
+    activeRoot &&
+    activeRoot.key !== activeKey
+      ? roots.find((agent) => agent.key === activeRoot.key)
+      : undefined;
+  const onOpen = activeTabRoot ? () => sidebar.open(activeTabRoot) : undefined;
   const tabs = rows ? {
     count: rows.length,
     expanded: !folded,
@@ -874,7 +886,7 @@ export function RelationshipWorkspace({
     model.tabChildren.has(agent.key) ||
     (look.showRelations && (model.parents.has(agent.key) || model.children.has(agent.key))),
   );
-  const shared = { reference, indent, tabs, onMenu, showProject };
+  const shared = { reference, indent, tabs, onMenu, onOpen, showProject };
   return (
     <>
       {related.length ? (

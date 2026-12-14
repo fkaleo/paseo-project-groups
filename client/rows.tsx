@@ -699,6 +699,7 @@ export function WorkspaceRow({
   indent,
   view,
   onMenu,
+  onOpen,
   relation,
   tabs,
   showProject = false,
@@ -707,6 +708,7 @@ export function WorkspaceRow({
   indent: number;
   view: PluginSidebarViewProps;
   onMenu: (reference: WorkspaceRef) => void;
+  onOpen?: () => void;
   tabs?: WorkspaceTabs;
   relation?: {
     key: string;
@@ -761,7 +763,7 @@ export function WorkspaceRow({
           ? t("workspace.openWithStatus", { name: workspace.title, status: workspace.indicatorLabel })
           : t("workspace.open", { name: workspace.title })
       }
-      onPress={relation?.open ?? open}
+      onPress={onOpen ?? relation?.open ?? open}
       onHoverIn={() => { hover.onHoverIn(); relation?.onHover(true); }}
       onHoverOut={() => { hover.onHoverOut(); relation?.onHover(false); }}
       style={[

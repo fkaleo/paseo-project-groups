@@ -2624,3 +2624,188 @@ test("workspace guides brighten on hover without changing the row indentation", 
   act(() => child.props.onHoverOut());
   assert.equal(guide().backgroundColor, idle.backgroundColor);
 });
+
+function multiRootReturnFixture(extra = {}) {
+  const pMain = ref("project", "host-a", "proj-main");
+  const pRemote = ref("project", "host-b", "proj-remote");
+  const wMain = ref("workspace", "host-a", "ws-main");
+  const wRemote = ref("workspace", "host-b", "ws-remote");
+
+  const rootA = ref("agent", "host-a", "ag-root-a");
+  const rootB = ref("agent", "host-a", "ag-root-b");
+  const sub1 = ref("agent", "host-a", "ag-sub-1");
+  const sub2 = ref("agent", "host-a", "ag-sub-2");
+  const remoteChild = ref("agent", "host-b", "ag-remote-child");
+
+  const projects = [
+    { ref: pMain, hostId: "host-a", displayName: "proj-main", iconRevision: null },
+    { ref: pRemote, hostId: "host-b", displayName: "proj-remote", iconRevision: null },
+  ];
+  const workspaces = [
+    {
+      ref: wMain, hostId: "host-a", project: pMain, pinnedAt: extra.pinned ? "2026-01-05T00:00:00Z" : null,
+      labels: [], background: false, branch: "main", createdAt: "2026-01-01T00:00:00Z", lastPromptAt: null,
+      parentAgent: null, indicator: "running", indicatorLabel: "Running", id: "ws-main", projectId: "proj-main",
+      projectDisplayName: "proj-main", name: "Main WS", title: "Main WS", status: "running",
+      statusEnteredAt: null, archivingAt: null, diffStat: null,
+    },
+    {
+      ref: wRemote, hostId: "host-b", project: pRemote, pinnedAt: null,
+      labels: [], background: false, branch: "feat/remote", createdAt: "2026-01-02T00:00:00Z", lastPromptAt: null,
+      parentAgent: rootA, indicator: "done", indicatorLabel: null, id: "ws-remote", projectId: "proj-remote",
+      projectDisplayName: "proj-remote", name: "Remote WS", title: "Remote WS", status: "done",
+      statusEnteredAt: null, archivingAt: null, diffStat: null,
+    },
+  ];
+  const agents = [
+    {
+      ref: rootA, hostId: "host-a", workspace: wMain, parentAgent: null, id: "ag-root-a", workspaceId: "ws-main",
+      status: "idle", background: false, createdAt: "2026-01-01T00:00:00Z", title: "Root A", requiresAttention: false,
+    },
+    {
+      ref: rootB, hostId: "host-a", workspace: wMain, parentAgent: null, id: "ag-root-b", workspaceId: "ws-main",
+      status: "idle", background: false, createdAt: "2026-01-02T00:00:00Z", title: "Root B", requiresAttention: false,
+    },
+    {
+      ref: sub1, hostId: "host-a", workspace: wMain, parentAgent: rootB, id: "ag-sub-1", workspaceId: "ws-main",
+      status: "running", background: false, createdAt: "2026-01-03T00:00:00Z", title: "Sub 1", requiresAttention: false,
+    },
+    {
+      ref: sub2, hostId: "host-a", workspace: wMain, parentAgent: extra.nested ? sub1 : rootB, id: "ag-sub-2", workspaceId: "ws-main",
+      status: "running", background: false, createdAt: "2026-01-04T00:00:00Z", title: "Sub 2", requiresAttention: false,
+    },
+    {
+      ref: remoteChild, hostId: "host-b", workspace: wRemote, parentAgent: rootA, id: "ag-remote-child", workspaceId: "ws-remote",
+      status: "idle", background: false, createdAt: "2026-01-05T00:00:00Z", title: "Remote Child", requiresAttention: false,
+    },
+  ];
+  return {
+    refs: { pMain, pRemote, wMain, wRemote, rootA, rootB, sub1, sub2, remoteChild },
+    fixture: {
+      locale: "en",
+      projects,
+      workspaces,
+      agents,
+      groups: [{ id: "g1", name: "Work", projects: [pMain.key, pRemote.key] }],
+    },
+  };
+}
+
+test("clicking a multi-root workspace row while focused on a local subagent opens that subagent's owning root in project and pinned sections", (t) => {
+  for (const pinned of [false, true]) {
+    const { refs, fixture } = multiRootReturnFixture({ pinned });
+    const harness = makeHarness({
+      ...fixture,
+      appearance: { showPinned: true },
+      activeWorkspace: refs.wMain,
+      activeAgent: refs.sub1,
+    });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+
+    // Root A's cross-workspace rail badge stays intact while Root B owns Sub 1.
+    assert.equal(renderer.root.findAllByProps({ accessibilityLabel: "1 child agent", accessibilityRole: "text" }).length, 1);
+
+    const wsRow = renderer.root.findByProps({ accessibilityLabel: "Open Main WS, Running", accessibilityRole: "button" });
+    act(() => wsRow.props.onPress());
+    assert.deepEqual(harness.openedAgents, [refs.rootB], `pinned=${pinned}: clicking workspace row returns to Root B, not Root A`);
+    assert.deepEqual(harness.openedWorkspaces, [], `pinned=${pinned}: must not fall back to openWorkspace`);
+  }
+});
+
+test("clicking a collapsed workspace row while focused on a nested same-workspace subagent opens its owning root", (t) => {
+  const { refs, fixture } = multiRootReturnFixture({ nested: true });
+  const harness = makeHarness({
+    ...fixture,
+    collapsed: [`w:${refs.wMain.key}`],
+    activeWorkspace: refs.wMain,
+    activeAgent: refs.sub2,
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+
+  assert.ok(!textOf(renderer.toJSON()).includes("Sub 2"), "nested subagent row is folded under the workspace");
+  const wsRow = renderer.root.findByProps({ accessibilityLabel: "Open Main WS, Running", accessibilityRole: "button" });
+  act(() => wsRow.props.onPress());
+  assert.deepEqual(harness.openedAgents, [refs.rootB]);
+  assert.deepEqual(harness.openedWorkspaces, []);
+});
+
+test("clicking a plain workspace row while focused on a finished/idle local subagent tab opens its owning root", (t) => {
+  const p1 = ref("project", "host-a", "proj-solo");
+  const w1 = ref("workspace", "host-a", "ws-solo");
+  const rootB = ref("agent", "host-a", "ag-root-b");
+  const doneSub = ref("agent", "host-a", "ag-done-sub");
+
+  const harness = makeHarness({
+    locale: "en",
+    projects: [{ ref: p1, hostId: "host-a", displayName: "proj-solo", iconRevision: null }],
+    workspaces: [
+      {
+        ref: w1, hostId: "host-a", project: p1, pinnedAt: null, labels: [], background: false,
+        branch: "main", createdAt: "2026-01-01T00:00:00Z", lastPromptAt: null, parentAgent: null,
+        indicator: "done", indicatorLabel: null, id: "ws-solo", projectId: "proj-solo",
+        projectDisplayName: "proj-solo", name: "Solo WS", title: "Solo WS", status: "done",
+        statusEnteredAt: null, archivingAt: null, diffStat: null,
+      },
+    ],
+    agents: [
+      {
+        ref: rootB, hostId: "host-a", workspace: w1, parentAgent: null, id: "ag-root-b", workspaceId: "ws-solo",
+        status: "idle", background: false, createdAt: "2026-01-01T00:00:00Z", title: "Root B", requiresAttention: false,
+      },
+      {
+        ref: doneSub, hostId: "host-a", workspace: w1, parentAgent: rootB, id: "ag-done-sub", workspaceId: "ws-solo",
+        status: "idle", background: false, createdAt: "2026-01-02T00:00:00Z", title: "Done Sub", requiresAttention: false,
+      },
+    ],
+    groups: [{ id: "g1", name: "Work", projects: [p1.key] }],
+    activeWorkspace: w1,
+    activeAgent: doneSub,
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+
+  // No running subagents and no cross-workspace rails -> plain WorkspaceRow branch (!related.length).
+  assert.ok(!textOf(renderer.toJSON()).includes("Done Sub"));
+  const wsRow = renderer.root.findByProps({ accessibilityLabel: "Open Solo WS", accessibilityRole: "button" });
+  act(() => wsRow.props.onPress());
+  assert.deepEqual(harness.openedAgents, [rootB]);
+  assert.deepEqual(harness.openedWorkspaces, []);
+});
+
+test("multi-root root selection keeps openWorkspace and cross-workspace child click never jumps to parent workspace", (t) => {
+  // 1) Already viewing root B in a multi-root workspace [A, B]: clicking W calls openWorkspace(W), not Root A.
+  {
+    const { refs, fixture } = multiRootReturnFixture();
+    const harness = makeHarness({
+      ...fixture,
+      activeWorkspace: refs.wMain,
+      activeAgent: refs.rootB,
+    });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+
+    const wsRow = renderer.root.findByProps({ accessibilityLabel: "Open Main WS, Running", accessibilityRole: "button" });
+    act(() => wsRow.props.onPress());
+    assert.deepEqual(harness.openedWorkspaces, [refs.wMain]);
+    assert.deepEqual(harness.openedAgents, []);
+  }
+
+  // 2) Viewing a cross-workspace child C in W2 whose parent is A in W1: clicking W2 does not jump to A in W1.
+  {
+    const { refs, fixture } = multiRootReturnFixture();
+    const harness = makeHarness({
+      ...fixture,
+      activeWorkspace: refs.wRemote,
+      activeAgent: refs.remoteChild,
+    });
+    const renderer = harness.mount();
+    t.after(() => harness.unmount());
+
+    const remoteRow = renderer.root.findByProps({ accessibilityLabel: "Open Remote WS", accessibilityRole: "button" });
+    act(() => remoteRow.props.onPress());
+    assert.deepEqual(harness.openedAgents, [refs.remoteChild]);
+    assert.equal(harness.openedAgents.some((agent) => agent.key === refs.rootA.key), false);
+  }
+});
