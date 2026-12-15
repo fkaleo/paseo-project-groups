@@ -498,6 +498,11 @@ export function indicatorColor(indicator: WorkspaceIndicator, theme: Theme): str
   return indicator === "done" ? "transparent" : theme.colors[INDICATOR_COLOR[indicator]];
 }
 
+/** Width of the status dot's slot. A pet needs room to hop; tree lines center on this slot. */
+export function statusSlotWidth(runningIndicator: Look["runningIndicator"]): number {
+  return isPet(runningIndicator) ? 22 : 12;
+}
+
 export function StatusDot({ color, running = false, theme, inTree = false }: {
   color: string;
   running?: boolean;
@@ -507,8 +512,8 @@ export function StatusDot({ color, running = false, theme, inTree = false }: {
   const { runningIndicator, runningColor } = useLook();
   // Use the existing indent in project rows. Tree rows need the indent for their guides.
   const slot = isPet(runningIndicator)
-    ? { width: 22, marginLeft: inTree ? 0 : -11, marginRight: 1 }
-    : { width: 12 };
+    ? { width: statusSlotWidth(runningIndicator), marginLeft: inTree ? 0 : -11, marginRight: 1 }
+    : { width: statusSlotWidth(runningIndicator) };
   return (
     <View
       pointerEvents="none"

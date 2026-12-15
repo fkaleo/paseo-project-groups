@@ -23,12 +23,21 @@ import {
 import { Pressable, Text, View } from "react-native";
 import { useDecorations } from "./decor";
 import { useT } from "./i18n";
-import { useLook, useViewActions } from "./look";
+import { useLook, useViewActions, type Look } from "./look";
 import { compareWorkspaceTimes } from "./model";
 import { activeFamily, relationshipRows, type AgentRelationships, type RelationshipRow, type RelationshipFamily } from "./relationship-model";
 import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
 import { agentIndicator } from "./model";
-import { MetaLine, StatusDot, TimeAgo, WorkspaceRow, indicatorColor, useRowStyles, type WorkspaceTabs } from "./rows";
+import {
+  MetaLine,
+  StatusDot,
+  TimeAgo,
+  WorkspaceRow,
+  indicatorColor,
+  statusSlotWidth,
+  useRowStyles,
+  type WorkspaceTabs,
+} from "./rows";
 import { sidebarNavProps } from "./web";
 
 /** Narrow external store isolating hover highlight updates from the rest of the sidebar tree. */
@@ -294,6 +303,38 @@ function RelationHostTag({ label, theme }: { label: string; theme: PluginSidebar
 
 const RELATION_ROW_GAP = 2;
 
+/**
+ * Where tree lines meet a row. `anchor` is the center of the title line, measured from the row's
+ * top, so the corner stays on the title when a row wraps or carries a project line. `dotCenter`
+ * is the dot's center from a row's indent: lines run through the dots. `armEnd` is where the
+ * corner's arm stops, at the row's dot or, when the row shows none, just before its name.
+ */
+interface TreeAnchor {
+  anchor: number;
+  /** By relation only. Subagent lines in By project keep their offset under the workspace's dot. */
+  dotCenter?: number;
+  armEnd?: number;
+}
+
+/**
+ * The anchor for a tree row whose title line starts `padTop` below its top. A row without a
+ * visible dot (a finished one, or dots turned off) gets the arm up to its name instead.
+ */
+function treeAnchor(look: Look, { indent, padTop, gap, indicator }: {
+  indent: number;
+  padTop: number;
+  gap: number;
+  indicator: WorkspaceIndicator;
+}): TreeAnchor {
+  const slot = look.showStatusDots ? statusSlotWidth(look.runningIndicator) : 0;
+  const dotCenter = look.showStatusDots ? slot / 2 : 3;
+  const dotShown = look.showStatusDots && indicator !== "done";
+  // A running mark fills the slot, a plain dot is 6 points wide. Leave a point of air before either.
+  const radius = indicator === "running" ? slot / 2 : 3;
+  const armEnd = dotShown ? indent + dotCenter - radius - 1 : indent + (slot ? slot + gap : 0) - 3;
+  return { anchor: padTop + look.line / 2, dotCenter, armEnd };
+}
+
 function TreeGuides({
   depth,
   last,
@@ -303,6 +344,8 @@ function TreeGuides({
   theme,
   emphasized,
   rowGap = 0,
+  at,
+  stem = false,
 }: {
   depth: number;
   last: boolean;
@@ -312,33 +355,36 @@ function TreeGuides({
   theme: PluginSidebarViewProps["theme"];
   emphasized: boolean;
   rowGap?: number;
+  at: TreeAnchor;
+  /** The row has children right below it: draw its line from the title down to the row's end. */
+  stem?: boolean;
 }) {
   const { relationWidth: width, relationColor } = useLook();
-  if (depth <= 0) return null;
+  if (depth <= 0 && !stem) return null;
   // Sidebar borders can be nearly identical to the background. Use the text
   // palette on both themes, including over the selected row's border-color fill.
   const color = relationColor ?? (emphasized ? theme.colors.foreground : withAlpha(theme.colors.foregroundMuted, 0.82));
-  const elbowX = baseIndent + (Math.min(4, depth) - 1) * step + 3;
-  const arm = Math.max(6, step - 5);
+  const offset = at.dotCenter !== undefined ? at.dotCenter - width / 2 : 3;
+  const x = (level: number) => baseIndent + level * step + offset;
+  const elbowX = x(Math.min(4, depth) - 1);
+  const arm = Math.max(6, at.armEnd !== undefined ? at.armEnd - elbowX : step - 5);
+  const top = rowGap ? -rowGap : 0;
   const vertical = (level: number) => (
     <View
       key={level}
       pointerEvents="none"
-      style={{
-        position: "absolute", left: baseIndent + level * step + 3,
-        top: rowGap ? -rowGap : 0, bottom: 0, width, backgroundColor: color,
-      }}
+      style={{ position: "absolute", left: x(level), top, bottom: 0, width, backgroundColor: color }}
     />
   );
   return (
     <>
-      {guides.slice(0, 3).map((active, level) => active ? vertical(level) : null)}
-      {last ? (
+      {depth > 0 ? guides.slice(0, 3).map((active, level) => active ? vertical(level) : null) : null}
+      {depth <= 0 ? null : last ? (
         <View
           pointerEvents="none"
           style={{
-            position: "absolute", left: elbowX, top: rowGap ? -rowGap : 0, bottom: "50%",
-            marginBottom: -width / 2, width: arm,
+            position: "absolute", left: elbowX, top,
+            height: at.anchor - top + width / 2, width: arm,
             borderLeftWidth: width, borderBottomWidth: width,
             borderBottomLeftRadius: 5, borderColor: color,
           }}
@@ -349,13 +395,23 @@ function TreeGuides({
           <View
             pointerEvents="none"
             style={{
-              position: "absolute", left: elbowX + width, top: "50%",
-              marginTop: -width / 2, width: arm - width, height: width,
+              position: "absolute", left: elbowX + width, top: at.anchor - width / 2,
+              width: arm - width, height: width,
               backgroundColor: color,
             }}
           />
         </>
       )}
+      {stem ? (
+        // Children hang from the level after this row's; a depth-4 row's children stay at level 3.
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute", left: x(Math.min(3, depth)), top: at.anchor, bottom: 0,
+            width, backgroundColor: color,
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -429,6 +485,7 @@ function AgentRowContent({
   guides,
   treeStep,
   treeBase,
+  stem,
   hostLabel,
 }: {
   agent: AgentRef;
@@ -443,6 +500,7 @@ function AgentRowContent({
   guides: readonly boolean[];
   treeStep: number;
   treeBase: number;
+  stem: boolean;
   hostLabel?: string | null;
 }) {
   const look = useLook();
@@ -492,6 +550,10 @@ function AgentRowContent({
   const openLabel = statusLabel
     ? t("workspace.openWithStatus", { name: title, status: statusLabel })
     : t("workspace.open", { name: title });
+  // The title line keeps its place when the name wraps or a project line follows, so the dot and
+  // the tree lines stay on it.
+  const padTop = workspace?.project || meta ? 3 : (look.row - look.line) / 2;
+  const at = treeAnchor(look, { indent, padTop, gap: 5, indicator: status });
 
   return (
     <RelationAnchor agentKeys={agentKeys} sidebar={sidebar}>
@@ -521,6 +583,8 @@ function AgentRowContent({
           theme={theme}
           emphasized={active || hovered || highlighted}
           rowGap={RELATION_ROW_GAP}
+          at={at}
+          stem={stem}
         />
         <Pressable
           {...sidebarNavProps({ pgNav: "", pgAgent: agent.key })}
@@ -541,13 +605,18 @@ function AgentRowContent({
             flex: 1,
             flexDirection: "row",
             minWidth: 0,
-            alignItems: "center",
+            alignItems: "flex-start",
             minHeight: look.row,
-            paddingVertical: workspace?.project || meta ? 3 : 0,
+            paddingTop: padTop,
+            paddingBottom: padTop,
             gap: 5,
           }}
         >
-          {look.showStatusDots ? <StatusDot inTree theme={theme} color={indicator} running={running} /> : null}
+          {look.showStatusDots ? (
+            <View style={{ height: look.line, justifyContent: "center" }}>
+              <StatusDot inTree theme={theme} color={indicator} running={running} />
+            </View>
+          ) : null}
           <View style={{ flex: 1, minWidth: 0, gap: workspace?.project || meta ? 1 : 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
               <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hovered} color={nameColor} />
@@ -586,6 +655,7 @@ function AgentRow({
   guides,
   treeStep,
   treeBase,
+  stem,
   hostLabel,
 }: {
   agent: AgentRef;
@@ -596,6 +666,7 @@ function AgentRow({
   guides: readonly boolean[];
   treeStep: number;
   treeBase: number;
+  stem: boolean;
   hostLabel?: (hostId: string) => string;
 }) {
   const info = useAgent(agent, (item) => ({
@@ -619,17 +690,19 @@ function AgentRow({
       guides={guides}
       treeStep={treeStep}
       treeBase={treeBase}
+      stem={stem}
       hostLabel={hostLabel ? hostLabel(info.workspace.hostId) : null}
     />
   );
 }
 
 /** Provider sessions have rows but no independently navigable Paseo tab. */
-function ProviderRow({ row, indent, sidebar, tree = false }: {
+function ProviderRow({ row, indent, sidebar, tree = false, stem = false }: {
   row: RelationshipRow;
   indent: number;
   sidebar: RelationshipActions;
   tree?: boolean;
+  stem?: boolean;
 }) {
   const { agent } = row;
   const { theme, layout } = sidebar.view;
@@ -647,6 +720,7 @@ function ProviderRow({ row, indent, sidebar, tree = false }: {
         title={title}
         detail={modelLabel(item)}
         tree={tree}
+        stem={stem}
         indicator="running"
         action={{ key: agent.key, open: () => sidebar.open(agent), parent: !openSubagent }}
       />
@@ -687,7 +761,9 @@ function WorkspaceTabRow({ row, indent, sidebar }: {
 }
 
 /** The settings preview uses the same layout without registering real agent actions. */
-export function SubagentLine({ row, indent, compact, theme, title, detail, indicator, selected = false, action, tree = false }: {
+export function SubagentLine({
+  row, indent, compact, theme, title, detail, indicator, selected = false, action, tree = false, stem = false,
+}: {
   row: Omit<RelationshipRow, "agent">;
   indent: number;
   compact: boolean;
@@ -696,7 +772,10 @@ export function SubagentLine({ row, indent, compact, theme, title, detail, indic
   detail?: string;
   indicator: WorkspaceIndicator;
   selected?: boolean;
+  /** By relation: lines run through the dots, as on agent rows. */
   tree?: boolean;
+  /** The row has children right below it. */
+  stem?: boolean;
   action?: { key: string; open(): void; parent?: boolean };
 }) {
   const { depth, last, guides } = row;
@@ -706,9 +785,14 @@ export function SubagentLine({ row, indent, compact, theme, title, detail, indic
   const [hovered, setHovered] = useState(false);
   const step = compact ? 12 : tree ? 14 : 15;
   const base = indent + (!tree && look.showStatusDots ? 6 : 0);
+  const left = base + Math.min(depth, 4) * step;
+  // Keep the title line where a one-line row has it; a wrapped model name grows the row downward.
+  const padTop = (look.row - look.line) / 2;
+  const anchor = treeAnchor(look, { indent: left, padTop, gap: styles.row.gap, indicator });
+  const at = tree ? anchor : { anchor: anchor.anchor };
   const style = [
     styles.row, styles.rounded,
-    { paddingLeft: base + Math.min(depth, 4) * step },
+    { paddingLeft: left, alignItems: "flex-start" as const, paddingTop: padTop, paddingBottom: padTop },
     selected ? styles.selected : hovered && { backgroundColor: theme.colors.surface1 },
   ];
   const contents = (
@@ -722,9 +806,13 @@ export function SubagentLine({ row, indent, compact, theme, title, detail, indic
         theme={theme}
         emphasized={selected || hovered}
         rowGap={tree ? RELATION_ROW_GAP : 0}
+        at={at}
+        stem={stem}
       />
       {look.showStatusDots && (
-        <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme)} running={indicator === "running"} />
+        <View style={{ height: look.line, justifyContent: "center" }}>
+          <StatusDot inTree theme={theme} color={indicatorColor(indicator, theme)} running={indicator === "running"} />
+        </View>
       )}
       <AgentName title={title} detail={detail} theme={theme} selected={selected} hovered={hovered} small />
     </>
@@ -960,28 +1048,34 @@ export function RelationshipsList({
   const step = layout.compact ? 12 : 14;
   return (
     <View style={{ paddingTop: 4, gap: RELATION_ROW_GAP }}>
-      {nodes.map(({ agent, depth, last, guides }) => sidebar.model.providers.has(agent.key) ? (
-        <ProviderRow
-          key={agent.key}
-          row={{ agent, depth, last, guides }}
-          indent={base}
-          tree
-          sidebar={sidebar}
-        />
-      ) : (
-        <AgentRow
-          key={agent.key}
-          agent={agent}
-          sidebar={sidebar}
-          indent={base + Math.min(4, depth) * step}
-          last={last}
-          branchDepth={depth}
-          guides={guides}
-          treeStep={step}
-          treeBase={base}
-          hostLabel={hostLabel}
-        />
-      ))}
+      {nodes.map(({ agent, depth, last, guides }, index) => {
+        // Rows come parent first, so a deeper next row is this row's first child.
+        const stem = (nodes[index + 1]?.depth ?? 0) > depth;
+        return sidebar.model.providers.has(agent.key) ? (
+          <ProviderRow
+            key={agent.key}
+            row={{ agent, depth, last, guides }}
+            indent={base}
+            tree
+            stem={stem}
+            sidebar={sidebar}
+          />
+        ) : (
+          <AgentRow
+            key={agent.key}
+            agent={agent}
+            sidebar={sidebar}
+            indent={base + Math.min(4, depth) * step}
+            last={last}
+            branchDepth={depth}
+            guides={guides}
+            treeStep={step}
+            treeBase={base}
+            stem={stem}
+            hostLabel={hostLabel}
+          />
+        );
+      })}
     </View>
   );
 }
