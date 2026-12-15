@@ -389,12 +389,15 @@ export function RemoveProjectDialog({
 export function WorkspaceMenuDialog({
   reference,
   theme,
+  initialStep = "menu",
   onDecorate,
   onArchived,
   onClose,
 }: {
   reference: WorkspaceRef;
   theme: Theme;
+  /** The row's Archive button opens the confirmation directly. */
+  initialStep?: "menu" | "archive";
   onDecorate: (name: string) => void;
   onArchived: () => void;
   onClose: () => void;
@@ -411,8 +414,9 @@ export function WorkspaceMenuDialog({
     worktree: item.kind === "worktree",
     labels: item.labels,
     status: item.status,
+    busy: item.indicator === "running" || item.indicator === "needs_input",
   }));
-  const [step, setStep] = useState<"menu" | "rename" | "archive" | "labels">("menu");
+  const [step, setStep] = useState<"menu" | "rename" | "archive" | "labels">(initialStep);
   const mark = useRpc(markWorkspaceRpc);
   const [initialName, setInitialName] = useState("");
   const draftName = useRef("");
@@ -513,6 +517,11 @@ export function WorkspaceMenuDialog({
           {workspace.worktree ? (
             <Body theme={theme} tone="warning">
               {t("workspace.archiveWorktreeWarning")}
+            </Body>
+          ) : null}
+          {workspace.busy ? (
+            <Body theme={theme} tone="warning">
+              {t("workspace.archiveRunningWarning")}
             </Body>
           ) : null}
           <Body theme={theme}>{t("workspace.archiveBody")}</Body>
@@ -743,6 +752,45 @@ function WorkspaceLabelsDialog({
         </View>
         <Buttons>
           <DialogButton label={t("workspace.labelsDone")} theme={theme} kind="primary" onPress={onClose} />
+        </Buttons>
+      </Modal.Content>
+    </Modal>
+  );
+}
+
+/** Asks before archiving a running agent from its By relation row, because archiving stops it. */
+export function ArchiveAgentDialog({
+  name,
+  theme,
+  onConfirm,
+  onClose,
+}: {
+  name: string;
+  theme: Theme;
+  /** Archives and reports the result itself; the dialog only waits for it. */
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title={t("relation.archiveTitle")} open onOpenChange={closeOnDismiss(onClose)}>
+      <Modal.Content>
+        <Body theme={theme} tone="warning">
+          {t("relation.archiveRunningBody", { name })}
+        </Body>
+        <Buttons>
+          <DialogButton label={t("common.cancel")} theme={theme} onPress={onClose} disabled={busy} />
+          <DialogButton
+            label={busy ? t("workspace.archiving") : t("workspace.archive")}
+            theme={theme}
+            kind="danger"
+            disabled={busy}
+            onPress={() => {
+              setBusy(true);
+              void onConfirm().then(onClose);
+            }}
+          />
         </Buttons>
       </Modal.Content>
     </Modal>

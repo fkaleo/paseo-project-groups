@@ -268,12 +268,14 @@ function makeHarness({
   activeAgent = null,
   activeWorkspace = null,
   rpc = {},
+  paseo = {},
   queryCache,
   workspaceLayout,
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
   const openedWorkspaces = [];
+  const toasts = [];
   const toastErrors = [];
   const savedLayouts = [];
   const savedGroups = [];
@@ -373,13 +375,16 @@ function makeHarness({
     // `rpc` maps an RPC name to a handler, for tests that need to see or steer a plugin RPC. Every
     // other RPC answers as the daemon of host-a with no projects.
     useRpc: (definition) => rpc[definition.name] ?? (async () => ({ serverId: "host-a", projectIds: [] })),
-    usePaseo: () => ({}),
+    // `paseo` stands in for the app's Paseo API, for tests that need to see a call such as an archive.
+    usePaseo: () => paseo,
   };
 
   const load = createLoader({
     "react-native": { Platform: { OS: platform } },
     "@getpaseo/plugin/client": sdkClient,
-    "@getpaseo/plugin/client/ui": { useToast: () => ({ show() {}, error: (message) => toastErrors.push(message) }) },
+    "@getpaseo/plugin/client/ui": {
+      useToast: () => ({ show: (message) => toasts.push(message), error: (message) => toastErrors.push(message) }),
+    },
     ...(queryCache ? { "@tanstack/react-query": { useQuery: queryCache } } : {}),
   });
 
@@ -479,6 +484,7 @@ function makeHarness({
     workspaceRefCalls,
     openedAgents,
     openedWorkspaces,
+    toasts,
     toastErrors,
     savedLayouts,
     savedGroups,

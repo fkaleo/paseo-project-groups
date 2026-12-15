@@ -29,11 +29,15 @@ import { activeFamily, relationshipRows, type AgentRelationships, type Relations
 import { RelationshipRail, familyColor, withAlpha, type RailSegment } from "./relationship-rail";
 import { agentIndicator } from "./model";
 import {
+  ActionButton,
   MetaLine,
+  RowActions,
   StatusDot,
   TimeAgo,
   WorkspaceRow,
+  canHover,
   indicatorColor,
+  isBusyIndicator,
   statusSlotWidth,
   useRowStyles,
   type WorkspaceTabs,
@@ -153,6 +157,8 @@ export interface RelationshipActions {
   activeAgentKey: string | null;
   hoverStore: RelationshipHoverStore;
   open(agent: AgentRef): void;
+  /** `running` asks before archiving, because archiving stops the run. */
+  archive(agent: AgentRef, options: { name: string; running: boolean }): void;
   register(key: string, node: View | null): void;
   refresh(): void;
   refreshSync(): void;
@@ -640,6 +646,24 @@ function AgentRowContent({
             ) : null}
             {meta ? <MetaLine hostId={workspaceRef.hostId} branch={branch} labels={labels} theme={theme} /> : null}
           </View>
+          {canHover(view.layout) ? (
+            // Centered on the title line, like the dot, so it stays beside the name on tall rows.
+            <View style={{ height: look.line, justifyContent: "center" }}>
+              <RowActions show={hovered} detail={null} slots={1} iconSize={look.icon}>
+                <ActionButton
+                  icon="Archive"
+                  label={t("relation.archive", { name: title })}
+                  color={theme.colors.foregroundMuted}
+                  size={look.icon}
+                  onPress={() => sidebar.archive(agent, { name: title, running: isBusyIndicator(agentStatus) })}
+                  onHoverIn={() => {
+                    setHovered(true);
+                    sidebar.hoverStore.hover(agent.key);
+                  }}
+                />
+              </RowActions>
+            </View>
+          ) : null}
         </Pressable>
       </View>
     </RelationAnchor>
@@ -845,6 +869,7 @@ function RelatedWorkspaceRow({
   activeRootKey,
   sidebar,
   onMenu,
+  onArchive,
   onOpen,
   showProject = false,
 }: {
@@ -857,6 +882,7 @@ function RelatedWorkspaceRow({
   activeRootKey: string | undefined;
   sidebar: RelationshipActions;
   onMenu: (ref: WorkspaceRef) => void;
+  onArchive?: (ref: WorkspaceRef, confirm: boolean) => void;
   onOpen?: (openDefault: () => void) => void;
   showProject?: boolean;
 }) {
@@ -905,6 +931,7 @@ function RelatedWorkspaceRow({
         indent={indent}
         view={view}
         onMenu={onMenu}
+        onArchive={onArchive}
         onOpen={onOpen}
         showProject={showProject}
         tabs={tabs}
@@ -936,6 +963,7 @@ export function RelationshipWorkspace({
   rowIndex,
   sidebar,
   onMenu,
+  onArchive,
   showProject = false,
 }: {
   folded: boolean;
@@ -945,6 +973,7 @@ export function RelationshipWorkspace({
   rowIndex?: number;
   sidebar: RelationshipActions;
   onMenu: (ref: WorkspaceRef) => void;
+  onArchive?: (ref: WorkspaceRef, confirm: boolean) => void;
   showProject?: boolean;
 }) {
   const { model, view } = sidebar;
@@ -981,7 +1010,7 @@ export function RelationshipWorkspace({
     model.tabChildren.has(agent.key) ||
     (look.showRelations && (model.parents.has(agent.key) || model.children.has(agent.key))),
   );
-  const shared = { reference, indent, tabs, onMenu, onOpen, showProject };
+  const shared = { reference, indent, tabs, onMenu, onArchive, onOpen, showProject };
   return (
     <>
       {related.length ? (

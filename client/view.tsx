@@ -1,6 +1,7 @@
 import {
   useAgents,
   useHosts,
+  usePaseo,
   useProjects,
   useRpc,
   useSettings,
@@ -34,7 +35,13 @@ import {
   type DecorateTarget,
   type Decorations,
 } from "./decor";
-import { DeleteGroupDialog, ProjectMenuDialog, RemoveProjectDialog, WorkspaceMenuDialog } from "./dialogs";
+import {
+  ArchiveAgentDialog,
+  DeleteGroupDialog,
+  ProjectMenuDialog,
+  RemoveProjectDialog,
+  WorkspaceMenuDialog,
+} from "./dialogs";
 import { DragProvider, useDragController } from "./drag";
 import type { Hit } from "./hit";
 import { useT } from "./i18n";
@@ -113,7 +120,8 @@ type Theme = PluginSidebarViewProps["theme"];
 type Dialog =
   | { kind: "project"; reference: ProjectRef }
   | { kind: "remove-project"; reference: ProjectRef }
-  | { kind: "workspace"; reference: WorkspaceRef }
+  | { kind: "workspace"; reference: WorkspaceRef; step?: "archive" }
+  | { kind: "archive-agent"; agent: AgentRef; name: string }
   | { kind: "delete-group"; group: ProjectGroup }
   | { kind: "decorate"; target: DecorateTarget };
 
@@ -374,6 +382,7 @@ function GroupsList(view: PluginSidebarViewProps) {
   const projectIdsCall = useRpc(projectIdsRpc);
   const renameProjectCall = useRpc(renameProjectRpc);
   const toast = useToast();
+  const paseo = usePaseo();
   const t = useT();
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -915,6 +924,51 @@ function GroupsList(view: PluginSidebarViewProps) {
     (reference: WorkspaceRef) => setDialog({ kind: "workspace", reference }),
     [],
   );
+
+  // A second click while the first archive is still on its way does nothing.
+  const archiving = useRef(new Set<string>());
+  const runArchive = useCallback(
+    async (key: string, action: () => Promise<unknown>, done: string, failed: string) => {
+      if (archiving.current.has(key)) return;
+      archiving.current.add(key);
+      try {
+        await action();
+        toast.show(done);
+      } catch (error) {
+        toast.error(`${failed} ${errorText(error)}`);
+      } finally {
+        archiving.current.delete(key);
+      }
+    },
+    [toast],
+  );
+  const archiveWorkspace = useCallback(
+    (reference: WorkspaceRef, confirm: boolean) => {
+      if (confirm) return setDialog({ kind: "workspace", reference, step: "archive" });
+      void runArchive(
+        reference.key,
+        async () => {
+          await paseo.workspaces.ref(reference).archive();
+          void withoutDecorations([["workspaces", [reference.key]]]);
+        },
+        t("workspace.archived"),
+        t("workspace.archiveFailed"),
+      );
+    },
+    [paseo, runArchive, t, withoutDecorations],
+  );
+  const archiveAgentNow = useCallback(
+    (agent: AgentRef) =>
+      runArchive(agent.key, () => paseo.agents.ref(agent).archive(), t("relation.archived"), t("relation.archiveFailed")),
+    [paseo, runArchive, t],
+  );
+  const archiveAgent = useCallback(
+    (agent: AgentRef, { name, running }: { name: string; running: boolean }) => {
+      if (running) setDialog({ kind: "archive-agent", agent, name });
+      else void archiveAgentNow(agent);
+    },
+    [archiveAgentNow],
+  );
   // Ask once a project menu opens, again on the next opening if it failed.
   const projectMenuOpen = dialog?.kind === "project";
   const pluginHostKnown = typeof pluginHost === "string";
@@ -1096,11 +1150,12 @@ function GroupsList(view: PluginSidebarViewProps) {
       activeAgentKey,
       hoverStore,
       open: openAgent,
+      archive: archiveAgent,
       register,
       refresh,
       refreshSync,
     }),
-    [activeAgentKey, hoverStore, openAgent, refresh, refreshSync, register, relationships, view],
+    [activeAgentKey, archiveAgent, hoverStore, openAgent, refresh, refreshSync, register, relationships, view],
   );
   const renderWorkspace = useCallback(
     (reference: WorkspaceRef, indent: number, rowIndex?: number, showProject = false) => (
@@ -1113,10 +1168,11 @@ function GroupsList(view: PluginSidebarViewProps) {
         folded={collapsed.has(`w:${reference.key}`)}
         onToggle={() => toggle(`w:${reference.key}`)}
         onMenu={openWorkspaceMenu}
+        onArchive={archiveWorkspace}
         showProject={showProject}
       />
     ),
-    [collapsed, openWorkspaceMenu, sidebar, toggle],
+    [archiveWorkspace, collapsed, openWorkspaceMenu, sidebar, toggle],
   );
 
   if (groupsState.status === "loading" || layoutState.status === "loading") {
@@ -1371,12 +1427,21 @@ function GroupsList(view: PluginSidebarViewProps) {
           <WorkspaceMenuDialog
             reference={dialog.reference}
             theme={view.theme}
+            initialStep={dialog.step}
             onDecorate={(name) =>
               setDialog({ kind: "decorate", target: { kind: "workspaces", key: dialog.reference.key, name } })
             }
             onArchived={() => {
               void withoutDecorations([["workspaces", [dialog.reference.key]]]);
             }}
+            onClose={closeDialog}
+          />
+        ) : null}
+        {dialog?.kind === "archive-agent" ? (
+          <ArchiveAgentDialog
+            name={dialog.name}
+            theme={view.theme}
+            onConfirm={() => archiveAgentNow(dialog.agent)}
             onClose={closeDialog}
           />
         ) : null}

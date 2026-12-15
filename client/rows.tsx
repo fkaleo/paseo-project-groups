@@ -95,7 +95,7 @@ export function useRowStyles(theme: Theme) {
   return useMemo(() => rowStyles(theme, look), [theme, look]);
 }
 
-function ActionButton({
+export function ActionButton({
   icon,
   label,
   color,
@@ -130,7 +130,7 @@ function ActionButton({
  * button vanished mid-hover. The detail (count or +/−) keeps its place in the layout; the
  * buttons float over it on hover. `slots` reserves room for the buttons when the detail is short.
  */
-function RowActions({
+export function RowActions({
   show,
   detail,
   slots,
@@ -186,11 +186,24 @@ const CANNOT_HOVER = (() => {
  * while faded and would otherwise be invisible buttons.
  */
 function useHover(layout: PluginSidebarViewProps["layout"]) {
-  const alwaysShow = layout.compact || layout.platform !== "web" || CANNOT_HOVER;
+  const alwaysShow = !canHover(layout);
   const [hovered, setHovered] = useState(false);
   const onHoverIn = useCallback(() => setHovered(true), []);
   const onHoverOut = useCallback(() => setHovered(false), []);
-  return { show: alwaysShow || hovered, hovered, onHoverIn, onHoverOut };
+  return { show: alwaysShow || hovered, hovered, canHover: !alwaysShow, onHoverIn, onHoverOut };
+}
+
+/**
+ * False on narrow layouts, in the native apps and in touch-only browsers. Hover-only buttons such
+ * as Archive are left out there: those layouts show row buttons all the time.
+ */
+export function canHover(layout: PluginSidebarViewProps["layout"]): boolean {
+  return !layout.compact && layout.platform === "web" && !CANNOT_HOVER;
+}
+
+/** Archiving stops a run in progress, so these states ask first, as Paseo does. */
+export function isBusyIndicator(indicator: string | null | undefined): boolean {
+  return indicator === "running" || indicator === "needs_input";
 }
 
 /**
@@ -704,6 +717,7 @@ export function WorkspaceRow({
   indent,
   view,
   onMenu,
+  onArchive,
   onOpen,
   relation,
   tabs,
@@ -713,6 +727,8 @@ export function WorkspaceRow({
   indent: number;
   view: PluginSidebarViewProps;
   onMenu: (reference: WorkspaceRef) => void;
+  /** `confirm` is true for a worktree or a run in progress, which archive only after asking. */
+  onArchive?: (reference: WorkspaceRef, confirm: boolean) => void;
   onOpen?: (openDefault: () => void) => void;
   tabs?: WorkspaceTabs;
   relation?: {
@@ -739,6 +755,7 @@ export function WorkspaceRow({
     branch: item.branch,
     labels: item.labels,
     enteredAt: item.statusEnteredAt,
+    worktree: item.kind === "worktree",
   }));
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
   const openDefault = relation?.open ?? open;
@@ -759,6 +776,7 @@ export function WorkspaceRow({
       <TimeAgo iso={workspace.enteredAt} style={styles.detail} />
     ) : null;
   const { flex: _fill, ...titleStyle } = styles.workspaceName;
+  const archive = hover.canHover ? onArchive : undefined;
   return (
     <Pressable
       {...sidebarNavProps({ pgNav: "", ...(relation ? { pgAgent: relation.key } : {}) })}
@@ -796,7 +814,17 @@ export function WorkspaceRow({
       </View>
       {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
       {relation?.trailing}
-      <RowActions show={hover.show} slots={1} iconSize={look.icon} detail={trailing}>
+      <RowActions show={hover.show} slots={archive ? 2 : 1} iconSize={look.icon} detail={trailing}>
+        {archive ? (
+          <ActionButton
+            icon="Archive"
+            label={t("workspace.archiveNamed", { name: workspace.title })}
+            color={view.theme.colors.foregroundMuted}
+            size={look.icon}
+            onPress={() => archive(reference, workspace.worktree || isBusyIndicator(workspace.indicator))}
+            onHoverIn={hover.onHoverIn}
+          />
+        ) : null}
         <ActionButton
           icon="Ellipsis"
           label={t("workspace.actions", { name: workspace.title })}

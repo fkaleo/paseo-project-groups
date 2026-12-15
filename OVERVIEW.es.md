@@ -24,6 +24,7 @@ La segunda captura muestra dónde elegir la vista. Si vuelves a la vista predete
 - Los proyectos nuevos aparecen en **Sin grupo**. Al borrar un grupo, sus proyectos vuelven allí. Cada espacio de trabajo pertenece a su proyecto y no se puede arrastrar por separado.
 - En **⋯ → Anidar en un proyecto**, elige un proyecto del mismo grupo. Se admite un nivel de anidación. Elige **Volver al nivel principal** para sacarlo. Si quitas el proyecto padre, los subproyectos ocupan su lugar.
 - Fija un espacio de trabajo para verlo arriba. El menú **⋯** también permite cambiar el nombre o las etiquetas, marcarlo como leído o no leído, copiar la ruta o la rama y archivarlo.
+- En escritorio y web, al pasar el puntero por un espacio de trabajo aparece un botón Archivar junto a **⋯**. En **Por relación**, el mismo botón en la fila de un agente archiva solo ese agente. Un worktree o algo que sigue en ejecución pide confirmación; lo demás se archiva al momento. En el teléfono se usa el menú **⋯**.
 - Las filas contraídas muestran el estado más urgente. Primero aparecen las solicitudes de respuesta, luego los fallos, las tareas en curso y los resultados pendientes de revisión. Un fondo sombreado indica dónde está el espacio abierto.
 - Al conectar varios hosts, **Sin grupo** se divide por host. Mover un proyecto no cambia su host. Si uno se desconecta, sus proyectos vuelven a la misma posición cuando se conecta de nuevo.
 
