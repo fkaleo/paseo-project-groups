@@ -29,7 +29,7 @@ import { useT } from "./i18n";
 import { LANE_STEP, RAIL_ELBOW_INSET, RelationshipRail } from "./relationship-rail";
 import { DEFAULT_APPEARANCE, LookContext, lookFrom, useLook } from "./look";
 import { SubagentLine } from "./relationships";
-import { Badged, HostTag, rowStyles, StatusDot, TabDisclosure } from "./rows";
+import { Badged, HostTag, PullRequestDetails, rowStyles, StatusDot, TabDisclosure, workspaceRowHeight } from "./rows";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { LabelChip } from "./labels";
 import { useSettingsSaver } from "./save";
@@ -283,6 +283,7 @@ function Preview({ values, theme, compact, showTabs }: {
   const branch = "fix/login";
   const title = look.workspaceTitle === "branch" ? branch : t("settings.sampleWorkspace");
   const showBranch = look.showBranch && look.workspaceTitle !== "branch";
+  const hasDetails = showBranch || values.showPullRequests || look.showLabels;
   const folded = (status: "needs_input" | "running") => (look.showFoldedStatus ? status : "done");
   // Rows read the look from context, so the sample uses the values being chosen.
   return (
@@ -307,16 +308,21 @@ function Preview({ values, theme, compact, showTabs }: {
           <Text style={styles.projectName}>my-app</Text>
           {look.showHostTags && <HostTag label="Mac" theme={theme} />}
         </View>
-        <View style={[styles.row, styles.rounded, styles.selected, { paddingLeft: look.workspaceIndent - 4 }]}>
+        <View style={[styles.row, styles.rounded, styles.selected, {
+          paddingLeft: look.workspaceIndent - 4, minHeight: workspaceRowHeight(look, hasDetails),
+        }]}>
           {dot(theme.colors.accent, true)}
           <View style={{ flex: 1, minWidth: 0, paddingVertical: 3 }}>
             <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: look.text, lineHeight: look.line }}>
               {title}
             </Text>
-            {(showBranch || look.showLabels) && (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {hasDetails && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, overflow: "hidden" }}>
                 {showBranch && <Icon name="GitBranch" size={look.small} color={muted} />}
                 {showBranch && <Text numberOfLines={1} style={[styles.detail, { flexShrink: 1 }]}>{branch}</Text>}
+                {values.showPullRequests && (
+                  <PullRequestDetails theme={theme} pr={{ number: 42, state: "open", checks: { state: "passed" } }} />
+                )}
                 {look.showLabels && (
                   <LabelChip name="UI" color="sky" theme={theme} fontSize={look.small} lineHeight={look.smallLine} />
                 )}
@@ -591,6 +597,11 @@ export function AppearanceSettings({ theme, layout }: PluginSurfaceProps) {
                     hint={t("settings.showBranchHint")}
                     value={values.showBranch}
                     onValueChange={(showBranch) => update({ showBranch })}
+                  />
+                  <SettingsSwitch
+                    label={t("display.pullRequests")}
+                    value={values.showPullRequests}
+                    onValueChange={(showPullRequests) => update({ showPullRequests })}
                   />
                   <SettingsSwitch
                     label={t("settings.showLabels")}

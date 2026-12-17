@@ -902,28 +902,18 @@ function pullRequestIcon(state: PullRequest["state"], theme: Theme) {
 
 // Paseo 0.21.5 keeps WorkspaceMetaRow private. Use the same host Lucide
 // icons and link policy, including the external-link affordance on hover.
-function PullRequestLink({ pr, theme }: { pr: PullRequest; theme: Theme }) {
+export function PullRequestDetails({ pr, theme }: {
+  pr: Omit<PullRequest, "url"> & { url?: string };
+  theme: Theme;
+}) {
   const t = useT();
   const [hovered, setHovered] = useState(false);
   const { colors } = theme;
+  const { url } = pr;
   const [name, color] = pullRequestIcon(pr.state, theme);
   const suffix = pr.state === "open" ? "" : " " + t(`pr.${pr.state}`);
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={t("pr.link", { number: pr.number })}
-      hitSlop={4}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      onPressIn={(event) => event.stopPropagation()}
-      onPress={(event) => {
-        event.stopPropagation();
-        void openExternalUrl(pr.url).catch(() => {});
-      }}
-      style={({ pressed }) => ({
-        flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0, opacity: pressed ? 0.82 : 1,
-      })}
-    >
+  const content = (
+    <>
       <Icon name={hovered ? "ExternalLink" : name} size={12} color={hovered ? colors.foreground : color} />
       <Text
         selectable={false}
@@ -932,7 +922,31 @@ function PullRequestLink({ pr, theme }: { pr: PullRequest; theme: Theme }) {
       >
         {pr.number}{suffix}
       </Text>
-    </Pressable>
+    </>
+  );
+  const style = { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 } as const;
+  // The settings sample has no destination.
+  return (
+    <>
+      {url ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={t("pr.link", { number: pr.number })}
+          hitSlop={4}
+          onHoverIn={() => setHovered(true)}
+          onHoverOut={() => setHovered(false)}
+          onPressIn={(event) => event.stopPropagation()}
+          onPress={(event) => {
+            event.stopPropagation();
+            void openExternalUrl(url).catch(() => {});
+          }}
+          style={({ pressed }) => [style, pressed && { opacity: 0.82 }]}
+        >
+          {content}
+        </Pressable>
+      ) : <View style={style}>{content}</View>}
+      {pr.checks && <Checks checks={pr.checks} theme={theme} />}
+    </>
   );
 }
 
@@ -1003,8 +1017,7 @@ export function MetaLine({
         <>
           {branchItem}
           {projectItem}
-          <PullRequestLink pr={pr} theme={theme} />
-          {pr.checks && <Checks checks={pr.checks} theme={theme} />}
+          <PullRequestDetails pr={pr} theme={theme} />
         </>
       ) : (
         <>

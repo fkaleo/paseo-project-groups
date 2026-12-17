@@ -263,13 +263,36 @@ test("settings tabs expose each control once, keep the preview and do not save o
     assert.ok(controls().includes("Language"));
     seen.push(...controls().filter((name) => name !== "Language"));
   }
-  assert.equal(new Set(seen).size, 17);
-  assert.equal(seen.length, 17);
+  assert.equal(new Set(seen).size, 18);
+  assert.equal(seen.length, 18);
   assert.equal(saves.length, 0);
   act(() => renderer.root.findByProps({ label: "Workspace title" }).props.onValueChange("branch"));
   assert.ok(preview().findAllByType("Text").some((node) => node.props.children === "fix/login"));
   press("Activity");
   assert.ok(preview().findAllByType("Text").some((node) => node.props.children === "fix/login"));
+});
+
+test("Workspaces previews and saves the Show menu PR preference independently of labels", async (t) => {
+  for (const compact of [false, true]) {
+    const { renderer, saves, preview, press } = settingsScreen(t, {
+      showPullRequests: !compact, showLabels: compact,
+    }, compact);
+    press("Workspaces");
+    const toggle = () => renderer.root.findByProps({ label: "Pull requests" });
+    const checkPreview = (shown) => {
+      assert.equal(toggle().props.value, shown);
+      assert.equal(preview().findAllByProps({ name: "GitPullRequest" }).length, Number(shown));
+      assert.equal(preview().findAllByProps({ accessibilityLabel: "Checks passed" }).length, Number(shown));
+      assert.equal(preview().findAllByProps({ accessibilityRole: "link" }).length, 0);
+      assert.equal(renderer.root.findByProps({ label: "Labels" }).props.value, compact);
+    };
+    checkPreview(!compact);
+    await act(async () => toggle().props.onValueChange(compact));
+    checkPreview(compact);
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0].showPullRequests, compact);
+    assert.equal(saves[0].showLabels, compact);
+  }
 });
 
 test("when both status displays are hidden, explain how to see the mark without changing settings", (t) => {
