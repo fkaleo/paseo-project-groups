@@ -619,7 +619,7 @@ test("PR links survive pinned and relation rows with branch and labels hidden", 
   const fixture = parityFixture();
   fixture.workspaces[0].pinnedAt = "2026-01-05T00:00:00Z";
   const urls = [];
-  const badge = { number: 42, state: "open", url: "https://github.com/team/app/pull/42" };
+  const badge = { number: 42, state: "open", checks: { state: "failed" }, url: "https://github.com/team/app/pull/42" };
   const harness = makeHarness({
     ...fixture,
     appearance: { showLabels: false, showBranch: false },
@@ -630,7 +630,7 @@ test("PR links survive pinned and relation rows with branch and labels hidden", 
       const host = queryKey[2];
       return { data: {
         [JSON.stringify([host, "w-zeta", "feat/zeta-branch"])]: badge,
-        [JSON.stringify([host, "w-alpha", "fix/alpha-branch"])]: { ...badge, number: 43, url: "https://github.com/team/app/pull/43" },
+        [JSON.stringify([host, "w-alpha", "fix/alpha-branch"])]: { ...badge, checks: { state: "passed" }, number: 43, url: "https://github.com/team/app/pull/43" },
         [JSON.stringify([host, "w-mid", "previous"])]: badge,
         [JSON.stringify(["host-b", "w-beta", "feat/beta-branch"])]: badge,
       } };
@@ -639,8 +639,13 @@ test("PR links survive pinned and relation rows with branch and labels hidden", 
   const renderer = harness.mount();
   t.after(() => harness.unmount());
   const links = () => renderer.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityRole === "link");
-  const check = () => assert.deepEqual(links().map((node) => node.props.accessibilityLabel).sort(),
-    ["Pull request #42", "Pull request #43"]);
+  const check = () => {
+    assert.deepEqual(links().map((node) => node.props.accessibilityLabel).sort(),
+      ["Pull request #42", "Pull request #43"]);
+    const lines = renderer.root.findAllByType(harness.load("client/rows.tsx").MetaLine).map(textOf);
+    assert.ok(lines.some((line) => line.endsWith("42failed")));
+    assert.ok(lines.some((line) => line.endsWith("43passed")));
+  };
   check();
   const link = links()[0];
   const icon = () => link.findByType("Icon").props;
@@ -669,7 +674,7 @@ test("PR links survive pinned and relation rows with branch and labels hidden", 
   check();
 });
 
-test("native PR metadata follows branch and project, with muted text and state icons", (t) => {
+test("native PR metadata follows branch and project, with tabular numbers and state icons", (t) => {
   const { MetaLine } = createLoader()("client/rows.tsx");
   for (const [state, label, name, color, foreground] of [
     ["open", "7", "GitPullRequest", theme.colors.statusSuccess],
@@ -691,7 +696,8 @@ test("native PR metadata follows branch and project, with muted text and state i
     assert.equal(link.findByType("Icon").props.name, name);
     assert.equal(link.findByType("Icon").props.color, color);
     const style = flattenStyle(link.findByType("Text").props.style);
-    assert.equal(style.color, theme.colors.foregroundMuted);
+    assert.equal(style.color, foreground ?? theme.colors.foreground);
+    assert.deepEqual([...style.fontVariant], ["tabular-nums"]);
     assert.equal(style.lineHeight, 16);
   }
 });
@@ -716,5 +722,53 @@ test("hiding pull requests skips host queries in both views, including pinned ro
     assert.ok(textOf(renderer.toJSON()).includes("fix/alpha-branch"));
     assert.equal(renderer.root.findAllByProps({ accessibilityRole: "link" }).length, 0);
     assert.deepEqual(queries, []);
+  }
+});
+
+test("only single-line workspace rows gain breathing room", (t) => {
+  const { renderer } = mountFixture(t, { showBranch: false, showLabels: false });
+  const row = renderer.root.findByProps({ accessibilityLabel: "Open Mid task" });
+  assert.equal(flattenStyle(row.props.style).minHeight, 32);
+  assert.equal(row.findAllByType("Text").filter((node) => textOf(node)).length, 1);
+  const withBranch = mountFixture(t, { showBranch: true, showLabels: false });
+  const detailed = withBranch.renderer.root.findByProps({ accessibilityLabel: "Open Mid task" });
+  assert.equal(flattenStyle(detailed.props.style).minHeight, 28);
+});
+
+test("French check summaries use status colors in both themes and stay outside the link", (t) => {
+  const { MetaLine } = makeHarness({ locale: "fr-FR" }).load("client/rows.tsx");
+  for (const colors of [theme.colors, {
+    ...theme.colors, foreground: "#eeeeee", surface0: "#191919",
+    statusSuccess: "#6cb17b", statusDanger: "#d8847b", statusWarning: "#c09664",
+  }]) {
+    for (const [checks, label, color] of [
+      [{ state: "failed" }, "en échec", colors.statusDanger],
+      [{ state: "passed" }, "réussies", colors.statusSuccess],
+      [{ state: "running", quarters: 2 }, "en cours", colors.statusWarning],
+      [undefined, ""],
+    ]) {
+      let renderer;
+      act(() => {
+        renderer = create(React.createElement(MetaLine, {
+          hostId: "host-a", branch: null, labels: [], theme: { colors },
+          pr: { number: 4936, url: "https://github.com/team/app/pull/4936", state: "open", checks },
+        }));
+      });
+      t.after(() => act(() => renderer.unmount()));
+      const link = renderer.root.findByProps({ accessibilityRole: "link" });
+      assert.equal(textOf(link), "4936");
+      assert.equal(textOf(renderer.root), "4936" + label);
+      assert.equal(flattenStyle(link.findByType("Text").props.style).color, colors.foreground);
+      if (!checks) continue;
+      const summary = renderer.root.findByProps({ accessibilityLabel: "Vérifications " + label });
+      const icon = summary.findByType("Icon").props;
+      assert.equal(icon.color, color);
+      if (checks.state === "running") {
+        assert.equal(require("@getpaseo/plugin").findSvgIconProblem(icon.icon.svg), null);
+      } else {
+        assert.equal(icon.icon, checks.state === "passed" ? "CircleCheck" : "CircleX");
+      }
+      assert.equal(flattenStyle(summary.findByType("Text").props.style).color, color);
+    }
   }
 });

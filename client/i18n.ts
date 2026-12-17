@@ -27,9 +27,9 @@ function lookup(resource: Tree, path: string): string | undefined {
   return typeof node === "string" ? node : undefined;
 }
 
-/** English and Spanish use `_one` for exactly one; Korean and Chinese always use `_other`. */
+/** English, French fallback and Spanish use `_one` for exactly one; Korean and Chinese always use `_other`. */
 function pluralSuffix(language: Language, count: number): "one" | "other" {
-  return (language === "en" || language === "es") && count === 1 ? "one" : "other";
+  return (language === "en" || language === "es" || language === "fr") && count === 1 ? "one" : "other";
 }
 
 export function translator(language: Language): Translate {
@@ -60,7 +60,8 @@ export function useLanguage(): Language {
   const choice = appearance.status === "ready" ? appearance.values.language : "auto";
   if (choice !== "auto") return choice;
   const appLanguage = locale.toLowerCase();
-  if (appLanguage.split(/[-_]/)[0] === "es") return "es";
+  const base = appLanguage.split(/[-_]/)[0];
+  if (base === "es" || base === "fr") return base;
   if (appLanguage.startsWith("zh")) return "zh-CN";
   return appLanguage.startsWith("ko") ? "ko" : "en";
 }

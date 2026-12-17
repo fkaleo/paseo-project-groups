@@ -17,7 +17,7 @@ import { useT } from "./i18n";
 import { useLook, type Look } from "./look";
 import { isDark, LabelChip, labelKey, useLabelCatalog } from "./labels";
 import { compactTimeAgo, compareWorkspaceTimes, mostUrgent } from "./model";
-import { usePullRequest, type PullRequest } from "./pull-requests";
+import { usePullRequest, type CheckSummary, type PullRequest } from "./pull-requests";
 import { ProjectIcon } from "./project-icon";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { sidebarNavProps } from "./web";
@@ -730,6 +730,11 @@ export function useRowWorkspace(reference: WorkspaceRef, showProject: boolean) {
   }));
 }
 
+// Add two points above and below just the single-line workspace title.
+export function workspaceRowHeight(look: Look, hasDetails: boolean) {
+  return hasDetails ? look.row : look.row + 4;
+}
+
 export function WorkspaceRow({
   reference,
   indent,
@@ -795,7 +800,7 @@ export function WorkspaceRow({
       onHoverIn={() => { hover.onHoverIn(); relation?.onHover(true); }}
       onHoverOut={() => { hover.onHoverOut(); relation?.onHover(false); }}
       style={[
-        styles.row, styles.rounded, { paddingLeft: indent },
+        styles.row, styles.rounded, { paddingLeft: indent, minHeight: workspaceRowHeight(look, !!meta) },
         active ? styles.selected : relation?.highlighted && { backgroundColor: view.theme.colors.surface1 },
       ]}
     >
@@ -923,11 +928,43 @@ function PullRequestLink({ pr, theme }: { pr: PullRequest; theme: Theme }) {
       <Text
         selectable={false}
         numberOfLines={1}
-        style={[nativeMetaText(theme), hovered && { color: colors.foreground }]}
+        style={[nativeMetaText(theme), { color: colors.foreground, fontVariant: ["tabular-nums"] }]}
       >
         {pr.number}{suffix}
       </Text>
     </Pressable>
+  );
+}
+
+// The SDK exposes Lucide icons, but no native quarter-filled progress icon.
+function checksIcon(checks: CheckSummary) {
+  if (checks.state === "passed") return "CircleCheck";
+  if (checks.state === "failed") return "CircleX";
+  if (!checks.quarters) return "Circle";
+  const arc = ["", "0 1 19 12", "0 1 12 19", "1 1 5 12"][checks.quarters];
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="11" stroke="currentColor" stroke-width="2" fill="none"/>
+    <path d="M12 12V5A7 7 0 ${arc}Z" fill="currentColor"/></svg>` };
+}
+
+function Checks({ checks, theme }: { checks: CheckSummary; theme: Theme }) {
+  const t = useT();
+  const color = {
+    passed: theme.colors.statusSuccess,
+    failed: theme.colors.statusDanger,
+    running: theme.colors.statusWarning,
+  }[checks.state];
+  return (
+    <View
+      accessible
+      accessibilityLabel={t(`checks.${checks.state}Accessible`)}
+      style={{ flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0, flexShrink: 1 }}
+    >
+      <Icon icon={checksIcon(checks)} size={12} color={color} />
+      <Text selectable={false} numberOfLines={1} style={[nativeMetaText(theme), { color, flexShrink: 1 }]}>
+        {t(`checks.${checks.state}`)}
+      </Text>
+    </View>
   );
 }
 
@@ -967,6 +1004,7 @@ export function MetaLine({
           {branchItem}
           {projectItem}
           <PullRequestLink pr={pr} theme={theme} />
+          {pr.checks && <Checks checks={pr.checks} theme={theme} />}
         </>
       ) : (
         <>

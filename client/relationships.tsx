@@ -41,6 +41,7 @@ import {
   useRowStyles,
   useRowWorkspace,
   useWorkspaceMeta,
+  workspaceRowHeight,
   type WorkspaceTabs,
 } from "./rows";
 import { sidebarNavProps } from "./web";
@@ -545,7 +546,9 @@ function AgentRowContent({
     : t("workspace.open", { name: title });
   // The title line keeps its place when the name wraps or a project line follows, so the dot and
   // the tree lines stay on it.
-  const padTop = workspace?.project || meta ? 3 : (look.row - look.line) / 2;
+  const hasDetails = !!(workspace?.project || meta);
+  const height = workspace ? workspaceRowHeight(look, hasDetails) : look.row;
+  const padTop = hasDetails ? 3 : (height - look.line) / 2;
   const at = treeAnchor(look, { indent, padTop, gap: 5, indicator: status });
 
   return (
@@ -599,7 +602,7 @@ function AgentRowContent({
             flexDirection: "row",
             minWidth: 0,
             alignItems: "flex-start",
-            minHeight: look.row,
+            minHeight: height,
             paddingTop: padTop,
             paddingBottom: padTop,
             gap: 5,
@@ -610,7 +613,7 @@ function AgentRowContent({
               <StatusDot inTree theme={theme} color={indicator} running={running} />
             </View>
           ) : null}
-          <View style={{ flex: 1, minWidth: 0, gap: workspace?.project || meta ? 1 : 0 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: hasDetails ? 1 : 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
               <AgentName title={title} detail={detail} theme={theme} selected={active} hovered={hovered} color={nameColor} />
               {showDiff && workspace ? (

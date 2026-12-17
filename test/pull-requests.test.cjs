@@ -100,3 +100,32 @@ test("real query cache shares host reads and drops stale badges on failure", asy
   assert.deepEqual(keys(), [JSON.stringify(["b", "same", "topic"])]);
   assert.deepEqual(calls, ["a", "b", "a"]);
 });
+
+test("checks follow Paseo's detailed results before aggregate status, independently of PR state", async () => {
+  const cases = [
+    ["failure", [], { state: "failed" }],
+    ["success", undefined, { state: "passed" }],
+    ["pending", [], { state: "running", quarters: 0 }],
+    ["none", [], undefined],
+    ["success", ["pending", "failure"], { state: "failed" }],
+    ["failure", ["success", "skipped", "cancelled"], { state: "passed" }],
+    ["success", ["skipped", "success", "pending"], { state: "running", quarters: 2 }],
+    ["none", ["pending"], { state: "running", quarters: 0 }],
+  ];
+  const entries = cases.map(([checksStatus, statuses], i) => workspace(String(i), {
+    isMerged: true, checksStatus,
+    checks: statuses?.map((status) => ({ status, name: "private job", url: "private URL" })),
+  }));
+  const load = createLoader({
+    "@getpaseo/plugin/client": { getPaseoClient: () => ({
+      workspaces: { list: async () => ({ entries, pageInfo: { hasMore: false } }) },
+    }) },
+  });
+  const result = plain(await load("client/pull-requests.ts").readPullRequests("a", false));
+  cases.forEach(([, , expected], i) => {
+    const badge = result[JSON.stringify(["a", String(i), "topic"])];
+    assert.equal(badge.state, "merged");
+    assert.deepEqual(badge.checks, expected);
+  });
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});
