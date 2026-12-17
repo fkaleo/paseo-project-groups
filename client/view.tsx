@@ -369,20 +369,20 @@ export function GroupsView(view: PluginSidebarViewProps) {
     [appearance],
   );
   const hosts = useHosts();
-  const prHosts = appearance.status === "ready" && look.showPullRequests
+  const prHosts = appearance.status === "ready" && appearance.values.showPullRequests
     ? hosts.filter((host) => host.status === "online").map((host) => host.serverId)
     : [];
   const pullRequests = usePullRequests(prHosts, look.showBackground);
   return (
     <LookContext.Provider value={look}>
       <PullRequests.Provider value={pullRequests}>
-        <GroupsList {...view} />
+        <GroupsList view={view} hosts={hosts} />
       </PullRequests.Provider>
     </LookContext.Provider>
   );
 }
 
-function GroupsList(view: PluginSidebarViewProps) {
+function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: ReturnType<typeof useHosts> }) {
   const groupsState = useSettings(groupsDocument);
   const layoutState = useSettings(layoutDocument);
   const decorationsState = useSettings(decorationsDocument);
@@ -496,7 +496,6 @@ function GroupsList(view: PluginSidebarViewProps) {
 
   // With projects from more than one host, Ungrouped is split by host and grouped projects carry a
   // small host tag. With a single host nothing changes, including the fold key of Ungrouped.
-  const hosts = useHosts();
   const hostIds = useMemo(() => {
     const seen: string[] = [];
     for (const key of order) {

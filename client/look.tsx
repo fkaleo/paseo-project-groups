@@ -30,7 +30,6 @@ export interface Look {
   showFoldedStatus: boolean;
   trailing: RowTrailing;
   showBranch: boolean;
-  showPullRequests: boolean;
   showLabels: boolean;
   showPinned: boolean;
   showRelations: boolean;
@@ -79,7 +78,6 @@ export function lookFrom(values: AppearanceValues): Look {
     showFoldedStatus: values.showFoldedStatus,
     trailing: values.rowTrailing ?? (values.showDiffStats ? "diff" : "none"),
     showBranch: values.showBranch,
-    showPullRequests: values.showPullRequests,
     showLabels: values.showLabels,
     showPinned: values.showPinned,
     showRelations: values.showRelations,

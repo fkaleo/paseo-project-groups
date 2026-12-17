@@ -1,8 +1,6 @@
-import { usePullRequest } from "./pull-requests";
 import {
   useAgent,
   useAgents,
-  useWorkspace,
   useWorkspaces,
   type AgentRef,
   type PluginSidebarViewProps,
@@ -41,6 +39,8 @@ import {
   isBusyIndicator,
   statusSlotWidth,
   useRowStyles,
+  useRowWorkspace,
+  useWorkspaceMeta,
   type WorkspaceTabs,
 } from "./rows";
 import { sidebarNavProps } from "./web";
@@ -511,17 +511,7 @@ function AgentRowContent({
   hostLabel?: string | null;
 }) {
   const look = useLook();
-  const workspace = useWorkspace(workspaceRef, (item) => ({
-    title: (look.workspaceTitle === "branch" ? item.branch : null) ?? item.title ?? item.name,
-    branch: item.branch,
-    project: item.projectDisplayName,
-    labels: item.labels,
-    additions: item.diffStat?.additions ?? 0,
-    deletions: item.diffStat?.deletions ?? 0,
-    indicator: item.indicator,
-    indicatorLabel: item.indicatorLabel,
-    enteredAt: item.statusEnteredAt,
-  }));
+  const workspace = useRowWorkspace(workspaceRef, true);
   const [hovered, setHovered] = useState(false);
   const { view, model } = sidebar;
   const theme = view.theme;
@@ -544,12 +534,7 @@ function AgentRowContent({
   const statusLabel = singleRoot ? workspace?.indicatorLabel : null;
   const running = status === "running";
   const indicator = indicatorColor(status, theme);
-  // The meta line under the name, by By project's rules: the branch unless the title already is
-  // the branch, then the labels.
-  const branch = look.showBranch && workspace?.branch && workspace.branch !== title ? workspace.branch : null;
-  const labels = look.showLabels && workspace ? workspace.labels : [];
-  const pr = usePullRequest(workspaceRef, workspace?.branch);
-  const meta = pr || branch !== null || labels.length > 0;
+  const meta = useWorkspaceMeta(workspaceRef, workspace, { project: null, title });
   const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
   const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
   const highlighted = useIsAgentHighlighted(model, sidebar.activeAgentKey, sidebar.hoverStore, agent.key);
@@ -646,7 +631,7 @@ function AgentRowContent({
                 {hostLabel ? <RelationHostTag label={hostLabel} theme={theme} /> : null}
               </View>
             ) : null}
-            {meta ? <MetaLine pr={pr} hostId={workspaceRef.hostId} branch={branch} labels={labels} theme={theme} /> : null}
+            {meta && <MetaLine {...meta} theme={theme} />}
           </View>
           {canHover(view.layout) ? (
             // Centered on the title line, like the dot, so it stays beside the name on tall rows.

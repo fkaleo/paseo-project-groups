@@ -152,11 +152,13 @@ function createDefaultSdkUi(trackedContexts) {
   };
 }
 
-function createDefaultReactQuery() {
+function createReactQuery(overrides = {}) {
+  const useQuery = overrides.useQuery ?? (() => ({ data: undefined, isLoading: false, refetch: async () => {} }));
   return {
-    useQueries: ({ combine }) => combine([]),
-    useQuery: () => ({ data: undefined, isLoading: false, refetch: async () => {} }),
+    useQuery,
+    useQueries: ({ queries, combine }) => combine(queries.map(useQuery)),
     useQueryClient: () => ({ invalidateQueries: async () => {} }),
+    ...overrides,
   };
 }
 
@@ -186,7 +188,7 @@ function createLoader(overrides = {}, globals = {}) {
       ...createDefaultSdkUi(trackedContexts),
       ...(overrides["@getpaseo/plugin/client/ui"] ?? {}),
     },
-    "@tanstack/react-query": { ...createDefaultReactQuery(), ...overrides["@tanstack/react-query"] },
+    "@tanstack/react-query": createReactQuery(overrides["@tanstack/react-query"]),
   };
 
   const load = (relPath) => {
@@ -388,12 +390,7 @@ function makeHarness({
     "@getpaseo/plugin/client/ui": {
       useToast: () => ({ show: (message) => toasts.push(message), error: (message) => toastErrors.push(message) }),
     },
-    ...(queryCache ? {
-      "@tanstack/react-query": {
-        useQuery: queryCache,
-        useQueries: ({ queries, combine }) => combine(queries.map(queryCache)),
-      },
-    } : {}),
+    ...(queryCache ? { "@tanstack/react-query": { useQuery: queryCache } } : {}),
   });
 
   const entry = load("index.client.tsx").default;

@@ -714,6 +714,22 @@ export function TabDisclosure({ tabs, name, theme }: {
   );
 }
 
+export function useRowWorkspace(reference: WorkspaceRef, showProject: boolean) {
+  const look = useLook();
+  return useWorkspace(reference, (item) => ({
+    title: (look.workspaceTitle === "branch" ? item.branch : null) ?? item.title ?? item.name,
+    indicator: item.indicator,
+    indicatorLabel: item.indicatorLabel,
+    additions: item.diffStat?.additions ?? 0,
+    deletions: item.diffStat?.deletions ?? 0,
+    project: showProject ? item.projectDisplayName : null,
+    branch: item.branch,
+    labels: item.labels,
+    enteredAt: item.statusEnteredAt,
+    worktree: item.kind === "worktree",
+  }));
+}
+
 export function WorkspaceRow({
   reference,
   indent,
@@ -747,26 +763,11 @@ export function WorkspaceRow({
   const hover = useHover(view.layout);
   const t = useT();
   const nameColor = useDecorations().get("workspaces", reference.key).color;
-  const workspace = useWorkspace(reference, (item) => ({
-    title: (look.workspaceTitle === "branch" ? item.branch : null) ?? item.title ?? item.name,
-    indicator: item.indicator,
-    indicatorLabel: item.indicatorLabel,
-    additions: item.diffStat?.additions ?? 0,
-    deletions: item.diffStat?.deletions ?? 0,
-    project: showProject ? item.projectDisplayName : null,
-    branch: item.branch,
-    labels: item.labels,
-    enteredAt: item.statusEnteredAt,
-    worktree: item.kind === "worktree",
-  }));
+  const workspace = useRowWorkspace(reference, showProject);
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
-  const pr = usePullRequest(reference, workspace?.branch);
+  const meta = useWorkspaceMeta(reference, workspace);
   const openDefault = relation?.open ?? open;
   if (!workspace) return null;
-  const project = showProject && workspace.project ? workspace.project : null;
-  const branch = look.showBranch && workspace.branch && workspace.branch !== workspace.title ? workspace.branch : null;
-  const labels = look.showLabels ? workspace.labels : [];
-  const hasMeta = Boolean(pr || project || branch || labels.length);
   const active = view.active.workspace?.key === reference.key && !(tabs?.expanded && tabs.selected);
   const color = indicatorColor(workspace.indicator, view.theme);
   const trailing =
@@ -799,7 +800,7 @@ export function WorkspaceRow({
       ]}
     >
       {look.showStatusDots ? <StatusDot theme={view.theme} color={color} running={workspace.indicator === "running"} /> : null}
-      <View style={{ flex: 1, minWidth: 0, paddingVertical: hasMeta ? 3 : 0 }}>
+      <View style={{ flex: 1, minWidth: 0, paddingVertical: meta ? 3 : 0 }}>
         <Text
           selectable={false}
           numberOfLines={1}
@@ -811,9 +812,7 @@ export function WorkspaceRow({
         >
           {workspace.title}
         </Text>
-        {hasMeta ? (
-          <MetaLine pr={pr} hostId={reference.hostId} project={project} branch={branch} labels={labels} theme={view.theme} />
-        ) : null}
+        {meta && <MetaLine {...meta} theme={view.theme} />}
       </View>
       {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
       {relation?.trailing}
@@ -868,9 +867,32 @@ function MetaLabelChips({
   );
 }
 
+/** Match the PR against the actual branch even when the branch text is hidden. */
+export function useWorkspaceMeta(
+  ref: WorkspaceRef,
+  workspace: ReturnType<typeof useRowWorkspace>,
+  { project = workspace?.project, title = workspace?.title }: { project?: string | null; title?: string } = {},
+) {
+  const look = useLook();
+  const pr = usePullRequest(ref, workspace?.branch);
+  if (!workspace) return null;
+  const branch = look.showBranch && workspace.branch && workspace.branch !== title ? workspace.branch : null;
+  const labels = look.showLabels ? workspace.labels : [];
+  return pr || project || branch || labels.length ? { hostId: ref.hostId, project, branch, labels, pr } : null;
+}
+
 // Host 0.21.5 supplies scaled font sizes, newer than the pinned SDK.
 function nativeMetaText(theme: Theme & { fontSize?: { sm: number } }) {
   return { fontSize: theme.fontSize?.sm ?? 12, lineHeight: 16, color: theme.colors.foregroundMuted };
+}
+
+function pullRequestIcon(state: PullRequest["state"], theme: Theme) {
+  switch (state) {
+    case "open": return ["GitPullRequest", theme.colors.statusSuccess];
+    case "closed": return ["GitPullRequestClosed", theme.colors.statusDanger];
+    // PluginTheme omits statusMerged. Use Paseo’s dark and light defaults.
+    case "merged": return ["GitMerge", isDark(theme) ? "#a890d5" : "#7347af"];
+  }
 }
 
 // Paseo 0.21.5 keeps WorkspaceMetaRow private. Use the same host Lucide
@@ -879,13 +901,7 @@ function PullRequestLink({ pr, theme }: { pr: PullRequest; theme: Theme }) {
   const t = useT();
   const [hovered, setHovered] = useState(false);
   const { colors } = theme;
-  const icons = {
-    open: ["GitPullRequest", colors.statusSuccess],
-    // PluginTheme omits statusMerged. Use Paseo’s dark and light defaults.
-    merged: ["GitMerge", isDark(theme) ? "#a890d5" : "#7347af"],
-    closed: ["GitPullRequestClosed", colors.statusDanger],
-  };
-  const [name, color] = icons[pr.state];
+  const [name, color] = pullRequestIcon(pr.state, theme);
   const suffix = pr.state === "open" ? "" : " " + t(`pr.${pr.state}`);
   return (
     <Pressable
