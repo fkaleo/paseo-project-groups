@@ -145,3 +145,23 @@ test("compact layouts get a sheet, wide ones a dropdown under the button", async
   assert.equal(surface.props.style.left, 192);
   assert.equal(surface.props.style.top, 128);
 });
+
+test("Show > Pull requests saves independently in the sheet and dropdown", async (t) => {
+  for (const compact of [true, false]) {
+    const { renderer, press, saved } = await openMenu({ compact });
+    t.after(() => act(() => renderer.unmount()));
+    await press("display.show");
+    const checked = () => item(renderer, "display.pullRequests").props.accessibilityState.checked;
+    assert.equal(checked(), true);
+    await press("display.pullRequests");
+    assert.equal(checked(), false);
+    assert.equal(saved.at(-1).showPullRequests, false);
+    assert.equal(saved.at(-1).showLabels, true);
+    const reopened = await openMenu({ compact, values: saved.at(-1) });
+    t.after(() => act(() => reopened.renderer.unmount()));
+    await reopened.press("display.show");
+    assert.equal(item(reopened.renderer, "display.pullRequests").props["aria-checked"], false);
+    await reopened.press("display.pullRequests");
+    assert.equal(reopened.saved.at(-1).showPullRequests, true);
+  }
+});

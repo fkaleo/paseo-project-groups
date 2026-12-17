@@ -614,3 +614,107 @@ test("a local child shows its own model and thinking level in both sidebar views
     assert.equal(harness.openedAgents.at(-1), child);
   }
 });
+
+test("PR links survive pinned and relation rows with branch and labels hidden", (t) => {
+  const fixture = parityFixture();
+  fixture.workspaces[0].pinnedAt = "2026-01-05T00:00:00Z";
+  const urls = [];
+  const badge = { number: 42, state: "open", url: "https://github.com/team/app/pull/42" };
+  const harness = makeHarness({
+    ...fixture,
+    appearance: { showLabels: false, showBranch: false },
+    locale: "en",
+    openExternalUrl: async (url) => urls.push(url),
+    queryCache: ({ queryKey }) => {
+      if (queryKey[1] !== "pull-requests") return {};
+      const host = queryKey[2];
+      return { data: {
+        [JSON.stringify([host, "w-zeta", "feat/zeta-branch"])]: badge,
+        [JSON.stringify([host, "w-alpha", "fix/alpha-branch"])]: { ...badge, number: 43, url: "https://github.com/team/app/pull/43" },
+        [JSON.stringify([host, "w-mid", "previous"])]: badge,
+        [JSON.stringify(["host-b", "w-beta", "feat/beta-branch"])]: badge,
+      } };
+    },
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  const links = () => renderer.root.findAll((node) => node.type === "Pressable" && node.props.accessibilityRole === "link");
+  const check = () => assert.deepEqual(links().map((node) => node.props.accessibilityLabel).sort(),
+    ["Pull request #42", "Pull request #43"]);
+  check();
+  const link = links()[0];
+  const icon = () => link.findByType("Icon").props;
+  assert.equal(textOf(link), "42");
+  assert.equal(icon().name, "GitPullRequest");
+  assert.equal(icon().color, theme.colors.statusSuccess);
+  assert.equal(icon().size, 12);
+  assert.equal(link.props.hitSlop, 4);
+  act(() => link.props.onHoverIn());
+  assert.equal(icon().name, "ExternalLink");
+  assert.equal(icon().color, theme.colors.foreground);
+  assert.equal(flattenStyle(link.findByType("Text").props.style).color, theme.colors.foreground);
+  act(() => link.props.onHoverOut());
+  assert.equal(icon().name, "GitPullRequest");
+  let stopped = 0;
+  const event = { stopPropagation: () => stopped++ };
+  act(() => { link.props.onPressIn(event); link.props.onPress(event); });
+  assert.equal(stopped, 2);
+  assert.deepEqual(urls, [badge.url]);
+  assert.deepEqual(harness.openedWorkspaces, []);
+  act(() => renderer.root.findByProps({ accessibilityLabel: "Open Alpha task" }).props.onPress());
+  assert.deepEqual(harness.openedAgents, [fixture.agents[2].ref]);
+  act(() => renderer.root.findByProps({ accessibilityLabel: "Open Mid task" }).props.onPress());
+  assert.deepEqual(harness.openedWorkspaces, [fixture.workspaces[2].ref]);
+  act(() => renderer.root.findByProps({ accessibilityLabel: "By relation" }).props.onPress());
+  check();
+});
+
+test("native PR metadata follows branch and project, with muted text and state icons", (t) => {
+  const { MetaLine } = createLoader()("client/rows.tsx");
+  for (const [state, label, name, color, foreground] of [
+    ["open", "7", "GitPullRequest", theme.colors.statusSuccess],
+    ["merged", "7 Merged", "GitMerge", "#7347af"],
+    ["merged", "7 Merged", "GitMerge", "#a890d5", "#ffffff"],
+    ["closed", "7 Closed", "GitPullRequestClosed", theme.colors.statusDanger],
+  ]) {
+    let renderer;
+    act(() => {
+      renderer = create(React.createElement(MetaLine, {
+        hostId: "host-a", project: "App", branch: "topic", labels: [],
+        theme: foreground ? { colors: { ...theme.colors, foreground } } : theme,
+        pr: { number: 7, state, url: "https://github.com/team/app/pull/7" },
+      }));
+    });
+    t.after(() => act(() => renderer.unmount()));
+    assert.equal(textOf(renderer.root), "topicApp" + label);
+    const link = renderer.root.findByProps({ accessibilityRole: "link" });
+    assert.equal(link.findByType("Icon").props.name, name);
+    assert.equal(link.findByType("Icon").props.color, color);
+    const style = flattenStyle(link.findByType("Text").props.style);
+    assert.equal(style.color, theme.colors.foregroundMuted);
+    assert.equal(style.lineHeight, 16);
+  }
+});
+
+test("hiding pull requests skips host queries in both views, including pinned rows", (t) => {
+  const fixture = parityFixture();
+  fixture.workspaces[0].pinnedAt = "2026-01-05T00:00:00Z";
+  const queries = [];
+  const harness = makeHarness({
+    ...fixture,
+    locale: "en",
+    appearance: { showPullRequests: false, showBranch: true },
+    queryCache: ({ queryKey }) => {
+      if (queryKey[1] === "pull-requests") queries.push(queryKey);
+      return {};
+    },
+  });
+  const renderer = harness.mount();
+  t.after(() => harness.unmount());
+  for (const relation of [false, true]) {
+    if (relation) act(() => renderer.root.findByProps({ accessibilityLabel: "By relation" }).props.onPress());
+    assert.ok(textOf(renderer.toJSON()).includes("fix/alpha-branch"));
+    assert.equal(renderer.root.findAllByProps({ accessibilityRole: "link" }).length, 0);
+    assert.deepEqual(queries, []);
+  }
+});

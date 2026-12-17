@@ -40,6 +40,7 @@ const en = {
     title: "Title",
     show: "Show",
     branch: "Branch",
+    pullRequests: "Pull requests",
     labels: "Labels",
     diff: "Diff stats",
     timestamp: "Last activity",
@@ -114,6 +115,10 @@ const en = {
     removedWithWorkspaces_one: "Project removed. {{count}} workspace archived.",
     removedWithWorkspaces_other: "Project removed. {{count}} workspaces archived.",
     removeFailed: "Couldn't remove the project. {{reason}}",
+  },
+  pr: {
+    link: "Pull request #{{number}}",
+    merged: "Merged", closed: "Closed",
   },
   workspace: {
     open: "Open {{name}}",
@@ -321,6 +326,7 @@ const ko = {
     title: "제목",
     show: "표시 항목",
     branch: "브랜치",
+    pullRequests: "풀 리퀘스트",
     labels: "라벨",
     diff: "Diff 통계",
     timestamp: "마지막 활동",
@@ -387,6 +393,10 @@ const ko = {
     removed: "프로젝트를 제거했습니다.",
     removedWithWorkspaces_other: "프로젝트를 제거했습니다. 워크스페이스 {{count}}개를 보관했습니다.",
     removeFailed: "프로젝트를 제거하지 못했습니다. {{reason}}",
+  },
+  pr: {
+    link: "풀 리퀘스트 #{{number}}",
+    merged: "병합됨", closed: "닫힘",
   },
   workspace: {
     open: "{{name}} 열기",
@@ -587,6 +597,7 @@ const zhCN = {
     title: "标题",
     show: "显示",
     branch: "分支",
+    pullRequests: "拉取请求",
     labels: "标签",
     diff: "差异统计",
     timestamp: "最近活动",
@@ -651,6 +662,10 @@ const zhCN = {
     removed: "已移除项目",
     removedWithWorkspaces_other: "已移除项目，归档 {{count}} 个工作区",
     removeFailed: "项目移除失败。{{reason}}",
+  },
+  pr: {
+    link: "Pull request #{{number}}",
+    merged: "已合并", closed: "已关闭",
   },
   workspace: {
     open: "打开{{name}}",
@@ -857,6 +872,7 @@ const es = {
     title: "Título",
     show: "Mostrar",
     branch: "Rama",
+    pullRequests: "Solicitudes de extracción",
     labels: "Etiquetas",
     diff: "Líneas modificadas",
     timestamp: "Última actividad",
@@ -931,6 +947,10 @@ const es = {
     removedWithWorkspaces_one: "Proyecto quitado. Se archivó {{count}} espacio de trabajo.",
     removedWithWorkspaces_other: "Proyecto quitado. Se archivaron {{count}} espacios de trabajo.",
     removeFailed: "No se pudo quitar el proyecto. {{reason}}",
+  },
+  pr: {
+    link: "Solicitud de extracción n.°{{number}}",
+    merged: "Fusionado", closed: "Cerrado",
   },
   workspace: {
     open: "Abrir {{name}}",

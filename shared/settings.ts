@@ -76,6 +76,7 @@ export const appearanceDocument = defineSettings({
     rowTrailing: z.enum(ROW_TRAILINGS).optional(),
     /** A line under the workspace name with its branch, like the app's "Show branch". */
     showBranch: z.boolean().default(false),
+    showPullRequests: z.boolean().default(true),
     showLabels: z.boolean().default(true),
     showPinned: z.boolean().default(true),
     /**

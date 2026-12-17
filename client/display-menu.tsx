@@ -234,6 +234,13 @@ function DisplayMenu({
         />
         <Item
           {...row}
+          label={t("display.pullRequests")}
+          icon="GitPullRequest"
+          checked={values.showPullRequests}
+          onPress={() => update({ showPullRequests: !values.showPullRequests })}
+        />
+        <Item
+          {...row}
           label={t("display.labels")}
           icon="Tag"
           checked={values.showLabels}

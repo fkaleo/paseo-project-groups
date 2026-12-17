@@ -1,5 +1,6 @@
 import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
 import {
+  openExternalUrl,
   useWorkspace,
   useWorkspaces,
   useProject,
@@ -14,8 +15,9 @@ import { useDrag, useDragHandle, useDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
 import { useT } from "./i18n";
 import { useLook, type Look } from "./look";
-import { LabelChip, labelKey, useLabelCatalog } from "./labels";
+import { isDark, LabelChip, labelKey, useLabelCatalog } from "./labels";
 import { compactTimeAgo, compareWorkspaceTimes, mostUrgent } from "./model";
+import { usePullRequest, type PullRequest } from "./pull-requests";
 import { ProjectIcon } from "./project-icon";
 import { isPet, RunningSpinner } from "./running-spinner";
 import { sidebarNavProps } from "./web";
@@ -758,12 +760,13 @@ export function WorkspaceRow({
     worktree: item.kind === "worktree",
   }));
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
+  const pr = usePullRequest(reference, workspace?.branch);
   const openDefault = relation?.open ?? open;
   if (!workspace) return null;
   const project = showProject && workspace.project ? workspace.project : null;
   const branch = look.showBranch && workspace.branch && workspace.branch !== workspace.title ? workspace.branch : null;
   const labels = look.showLabels ? workspace.labels : [];
-  const hasMeta = Boolean(project || branch || labels.length);
+  const hasMeta = Boolean(pr || project || branch || labels.length);
   const active = view.active.workspace?.key === reference.key && !(tabs?.expanded && tabs.selected);
   const color = indicatorColor(workspace.indicator, view.theme);
   const trailing =
@@ -809,7 +812,7 @@ export function WorkspaceRow({
           {workspace.title}
         </Text>
         {hasMeta ? (
-          <MetaLine hostId={reference.hostId} project={project} branch={branch} labels={labels} theme={view.theme} />
+          <MetaLine pr={pr} hostId={reference.hostId} project={project} branch={branch} labels={labels} theme={view.theme} />
         ) : null}
       </View>
       {tabs && <TabDisclosure tabs={tabs} name={workspace.title} theme={view.theme} />}
@@ -865,8 +868,56 @@ function MetaLabelChips({
   );
 }
 
-/** The line under a workspace name: optional project (pinned rows), branch, and labels. */
+// Host 0.21.5 supplies scaled font sizes, newer than the pinned SDK.
+function nativeMetaText(theme: Theme & { fontSize?: { sm: number } }) {
+  return { fontSize: theme.fontSize?.sm ?? 12, lineHeight: 16, color: theme.colors.foregroundMuted };
+}
+
+// Paseo 0.21.5 keeps WorkspaceMetaRow private. Use the same host Lucide
+// icons and link policy, including the external-link affordance on hover.
+function PullRequestLink({ pr, theme }: { pr: PullRequest; theme: Theme }) {
+  const t = useT();
+  const [hovered, setHovered] = useState(false);
+  const { colors } = theme;
+  const icons = {
+    open: ["GitPullRequest", colors.statusSuccess],
+    // PluginTheme omits statusMerged. Use Paseo’s dark and light defaults.
+    merged: ["GitMerge", isDark(theme) ? "#a890d5" : "#7347af"],
+    closed: ["GitPullRequestClosed", colors.statusDanger],
+  };
+  const [name, color] = icons[pr.state];
+  const suffix = pr.state === "open" ? "" : " " + t(`pr.${pr.state}`);
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={t("pr.link", { number: pr.number })}
+      hitSlop={4}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onPressIn={(event) => event.stopPropagation()}
+      onPress={(event) => {
+        event.stopPropagation();
+        void openExternalUrl(pr.url).catch(() => {});
+      }}
+      style={({ pressed }) => ({
+        flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0, opacity: pressed ? 0.82 : 1,
+      })}
+    >
+      <Icon name={hovered ? "ExternalLink" : name} size={12} color={hovered ? colors.foreground : color} />
+      <Text
+        selectable={false}
+        numberOfLines={1}
+        style={[nativeMetaText(theme), hovered && { color: colors.foreground }]}
+      >
+        {pr.number}{suffix}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Keep the plugin's original metadata order and spacing on rows without a PR. */
 export function MetaLine({
+  pr,
   hostId,
   project = null,
   branch,
@@ -874,6 +925,7 @@ export function MetaLine({
   theme,
 }: {
   hostId: string;
+  pr?: PullRequest;
   project?: string | null;
   branch: string | null;
   labels: readonly string[];
@@ -881,26 +933,33 @@ export function MetaLine({
 }) {
   const look = useLook();
   const styles = useRowStyles(theme);
+  const detail = pr ? nativeMetaText(theme) : styles.detail;
+  const identity = (name: string, icon: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}>
+      <Icon name={icon} size={pr ? 12 : look.small} color={theme.colors.foregroundMuted} />
+      <Text selectable={false} numberOfLines={1} style={[detail, { flexShrink: 1 }]}>
+        {name}
+      </Text>
+    </View>
+  );
+  const projectItem = project && identity(project, "Folder");
+  const branchItem = branch && identity(branch, "GitBranch");
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, overflow: "hidden" }}>
-      {project ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}>
-          <Icon name="Folder" size={look.small} color={theme.colors.foregroundMuted} />
-          <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 1 }]}>
-            {project}
-          </Text>
-        </View>
-      ) : null}
-      {project && (branch || labels.length) ? <Text style={styles.detail}>·</Text> : null}
-      {branch ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}>
-          <Icon name="GitBranch" size={look.small} color={theme.colors.foregroundMuted} />
-          <Text selectable={false} numberOfLines={1} style={[styles.detail, { flexShrink: 1 }]}>
-            {branch}
-          </Text>
-        </View>
-      ) : null}
-      {branch && labels.length ? <Text style={styles.detail}>·</Text> : null}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: pr ? 8 : 4, minWidth: 0, overflow: "hidden" }}>
+      {pr ? (
+        <>
+          {branchItem}
+          {projectItem}
+          <PullRequestLink pr={pr} theme={theme} />
+        </>
+      ) : (
+        <>
+          {projectItem}
+          {project && (branch || labels.length) ? <Text style={styles.detail}>·</Text> : null}
+          {branchItem}
+          {branch && labels.length ? <Text style={styles.detail}>·</Text> : null}
+        </>
+      )}
       {labels.length ? <MetaLabelChips hostId={hostId} labels={labels} theme={theme} /> : null}
     </View>
   );

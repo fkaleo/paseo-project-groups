@@ -1,3 +1,4 @@
+import { usePullRequest } from "./pull-requests";
 import {
   useAgent,
   useAgents,
@@ -547,7 +548,8 @@ function AgentRowContent({
   // the branch, then the labels.
   const branch = look.showBranch && workspace?.branch && workspace.branch !== title ? workspace.branch : null;
   const labels = look.showLabels && workspace ? workspace.labels : [];
-  const meta = branch !== null || labels.length > 0;
+  const pr = usePullRequest(workspaceRef, workspace?.branch);
+  const meta = pr || branch !== null || labels.length > 0;
   const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
   const showTimestamp = look.trailing === "timestamp" && !!workspace?.enteredAt;
   const highlighted = useIsAgentHighlighted(model, sidebar.activeAgentKey, sidebar.hoverStore, agent.key);
@@ -644,7 +646,7 @@ function AgentRowContent({
                 {hostLabel ? <RelationHostTag label={hostLabel} theme={theme} /> : null}
               </View>
             ) : null}
-            {meta ? <MetaLine hostId={workspaceRef.hostId} branch={branch} labels={labels} theme={theme} /> : null}
+            {meta ? <MetaLine pr={pr} hostId={workspaceRef.hostId} branch={branch} labels={labels} theme={theme} /> : null}
           </View>
           {canHover(view.layout) ? (
             // Centered on the title line, like the dot, so it stays beside the name on tall rows.

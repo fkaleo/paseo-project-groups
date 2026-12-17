@@ -154,6 +154,7 @@ function createDefaultSdkUi(trackedContexts) {
 
 function createDefaultReactQuery() {
   return {
+    useQueries: ({ combine }) => combine([]),
     useQuery: () => ({ data: undefined, isLoading: false, refetch: async () => {} }),
     useQueryClient: () => ({ invalidateQueries: async () => {} }),
   };
@@ -185,7 +186,7 @@ function createLoader(overrides = {}, globals = {}) {
       ...createDefaultSdkUi(trackedContexts),
       ...(overrides["@getpaseo/plugin/client/ui"] ?? {}),
     },
-    "@tanstack/react-query": overrides["@tanstack/react-query"] ?? createDefaultReactQuery(),
+    "@tanstack/react-query": { ...createDefaultReactQuery(), ...overrides["@tanstack/react-query"] },
   };
 
   const load = (relPath) => {
@@ -270,6 +271,7 @@ function makeHarness({
   rpc = {},
   paseo = {},
   queryCache,
+  openExternalUrl,
   workspaceLayout,
 } = {}) {
   const workspaceRefCalls = [];
@@ -324,6 +326,7 @@ function makeHarness({
   }
 
   const sdkClient = {
+    openExternalUrl,
     useTranslation: () => ({ locale }),
     useSettings: (doc) => {
       if (doc.id === "groups") {
@@ -385,7 +388,12 @@ function makeHarness({
     "@getpaseo/plugin/client/ui": {
       useToast: () => ({ show: (message) => toasts.push(message), error: (message) => toastErrors.push(message) }),
     },
-    ...(queryCache ? { "@tanstack/react-query": { useQuery: queryCache } } : {}),
+    ...(queryCache ? {
+      "@tanstack/react-query": {
+        useQuery: queryCache,
+        useQueries: ({ queries, combine }) => combine(queries.map(queryCache)),
+      },
+    } : {}),
   });
 
   const entry = load("index.client.tsx").default;
